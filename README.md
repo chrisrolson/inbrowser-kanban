@@ -39,6 +39,14 @@ The board is only reachable from this computer (it listens on 127.0.0.1).
 - **Card window:** title, description (links are clickable), labels, due date with a
   complete checkbox, checklists with progress bar, comments, colour cover, move, copy,
   archive / delete.
+- **Epics (child cards):** open a card and click **Child cards** to add new child cards or
+  attach existing ones. The epic shows a progress bar; a child counts as done when it is in a
+  list whose name contains "Done" / "Complete" / "Closed" / "Finished", or its due date is ticked
+  complete. Child cards show their epic's name on the board. **Set parent** works from the
+  child's side, and a checklist item can be turned into a child card with its epic icon.
+- **Linked cards:** **Link card** connects any two cards, even on different boards: relates to,
+  blocks / is blocked by, duplicates / is duplicated by. A card blocked by an unfinished card
+  shows a red "Blocked" badge.
 - **Filter:** type in "Filter cards..." to show only matching cards.
 - **Archive:** the Archive button on the board shows archived cards and lists to restore
   or delete for good.

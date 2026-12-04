@@ -344,3 +344,44 @@ textarea.desc-edit:focus { border-color: #388bff; box-shadow: inset 0 0 0 1px #3
 .ico svg { width: 16px; height: 16px; display: block; }
 .icon-btn .ico svg { width: 18px; height: 18px; }
 .modal-close .ico svg { width: 20px; height: 20px; }
+
+/* epics (child cards) and links */
+.card-parent {
+  display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: #44546f;
+  border-left: 3px solid #8590a2; padding: 0 0 0 6px; margin: 0 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.card-parent .ico svg { width: 12px; height: 12px; }
+.parent-chip {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; background: #e9e2ff; color: #352c63;
+  border-radius: 4px; padding: 2px 4px 2px 8px; font-size: 13px; max-width: 100%;
+}
+.parent-chip a { color: #352c63; font-weight: 600; cursor: pointer; text-decoration: underline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-x { border: 0; background: transparent; padding: 2px; border-radius: 3px; color: #352c63; display: inline-flex; }
+.chip-x:hover { background: rgba(0,0,0,.08); }
+.chip-x .ico svg { width: 14px; height: 14px; }
+.muted-sm { font-size: 12px; color: #626f86; }
+.rel-group { font-size: 12px; font-weight: 600; color: #44546f; margin: 10px 0 4px; }
+.rel-row {
+  display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 8px; padding: 4px 4px 4px 10px;
+  box-shadow: 0 1px 1px #091e4240; margin: 0 0 6px 40px; min-height: 36px;
+}
+.section-body .rel-row { margin-left: 0; }
+.rel-row.blocking { box-shadow: inset 3px 0 0 #c9372c, 0 1px 1px #091e4240; }
+.rel-status {
+  width: 16px; height: 16px; border-radius: 50%; border: 2px solid #8590a2; flex: 0 0 16px; font-size: 11px; line-height: 12px;
+  text-align: center; color: #fff; font-weight: 700;
+}
+.rel-status.on { background: #1f845a; border-color: #1f845a; }
+.rel-title { flex: 1; min-width: 0; cursor: pointer; color: #172b4d; word-break: break-word; }
+.rel-title:hover { text-decoration: underline; }
+.rel-row.done .rel-title { text-decoration: line-through; color: #626f86; }
+.rel-where { font-size: 12px; color: #626f86; background: #091e420f; padding: 0 6px; border-radius: 3px; white-space: nowrap; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.rel-row .icon-btn { width: 28px; height: 28px; }
+.child-add { margin-left: 40px; }
+.child-add .composer-actions { flex-wrap: wrap; }
+.child-add select.text-input { height: 32px; padding: 0 6px; }
+.pick-results { margin-top: 8px; max-height: 320px; overflow-y: auto; }
+.pick-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 4px; }
+.pick-item:hover { background: #091e420f; }
+.pick-title { word-break: break-word; }
+.pick-where { font-size: 12px; color: #626f86; }

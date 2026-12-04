@@ -41,6 +41,10 @@
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg>',
     activity: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h13"/></svg>',
     filter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg>',
+    link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+    epic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="15" width="8" height="6" rx="1.5"/><rect x="13" y="7" width="8" height="6" rx="1.5" opacity=".55"/><path d="M7 9v9h6M7 10h6"/></svg>',
+    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+    blocked: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>',
     pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'
   };
 
@@ -133,7 +137,7 @@
   }
   function newCard(title) {
     return { id: uid(), title: title, desc: "", labels: [], due: "", dueComplete: false, checklists: [],
-      comments: [], cover: "", archived: false, created: Date.now() };
+      comments: [], cover: "", archived: false, created: Date.now(), parentId: "", links: [] };
   }
   function newList(title) { return { id: uid(), title: title, archived: false, cards: [] }; }
   function newBoard(title, bg) {
@@ -156,7 +160,11 @@
       { id: uid(), text: "Add your own item", done: false }] }];
     c4.labels = [b.labels[3].id];
     var c5 = newCard("Everything saves automatically to kanban_data.json"); c5.cover = "#4bce97";
-    todo.cards = [c1, c2, c3]; doing.cards = [c4]; done.cards = [c5];
+    var epic = newCard("Example epic: open me to see its child cards"); epic.cover = "#9f8fef";
+    epic.desc = "A card becomes an epic as soon as it has child cards. Use \u201cChild cards\u201d on the right to add new ones or attach existing cards.";
+    c2.parentId = epic.id; c3.parentId = epic.id; c5.parentId = epic.id;
+    c1.links = [{ cardId: c4.id, type: "relates" }]; c4.links = [{ cardId: c1.id, type: "relates" }];
+    todo.cards = [epic, c1, c2, c3]; doing.cards = [c4]; done.cards = [c5];
     return { version: 1, boards: [b] };
   }
   function normalize(data) {
@@ -174,6 +182,7 @@
           c.checklists = Array.isArray(c.checklists) ? c.checklists : [];
           c.comments = Array.isArray(c.comments) ? c.comments : [];
           c.due = c.due || ""; c.dueComplete = !!c.dueComplete; c.cover = c.cover || "";
+          c.parentId = c.parentId || ""; c.links = Array.isArray(c.links) ? c.links : [];
         });
       });
     });
@@ -191,6 +200,66 @@
       }
     }
     return null;
+  }
+
+  // ------------------------------------------------------------------ epics (child cards) and links
+  function allCards() {
+    var out = [];
+    state.boards.forEach(function (b) { b.lists.forEach(function (l) { l.cards.forEach(function (c) { out.push({ board: b, list: l, card: c }); }); }); });
+    return out;
+  }
+  function childrenOf(cardId) { return allCards().filter(function (x) { return x.card.parentId === cardId && !x.card.archived; }); }
+  // A card counts as done when it sits in a list called Done/Complete/Closed/Finished, or its due date is ticked complete.
+  function isDoneList(list) { return /\b(done|complete|completed|closed|finished)\b/i.test(list.title); }
+  function isCardDone(f) { return !!(f && (f.card.dueComplete || isDoneList(f.list))); }
+  function wouldCycle(childId, parentId) {
+    var p = parentId, guard = 0;
+    while (p && guard++ < 1000) { if (p === childId) return true; var f = findCard(p); p = f ? f.card.parentId : ""; }
+    return false;
+  }
+  var LINK_TYPES = {
+    relates: { label: "Relates to", inverse: "relates" },
+    blocks: { label: "Blocks", inverse: "blocked" },
+    blocked: { label: "Is blocked by", inverse: "blocks" },
+    duplicates: { label: "Duplicates", inverse: "duplicated" },
+    duplicated: { label: "Is duplicated by", inverse: "duplicates" }
+  };
+  var LINK_ORDER = ["blocked", "blocks", "relates", "duplicates", "duplicated"];
+  function removeLink(a, b) {
+    a.links = a.links.filter(function (l) { return l.cardId !== b.id; });
+    b.links = b.links.filter(function (l) { return l.cardId !== a.id; });
+  }
+  function addLink(a, b, type) {
+    removeLink(a, b);
+    a.links.push({ cardId: b.id, type: type });
+    b.links.push({ cardId: a.id, type: LINK_TYPES[type].inverse });
+  }
+  function isBlocked(card) {
+    return card.links.some(function (l) {
+      if (l.type !== "blocked") return false;
+      var f = findCard(l.cardId); return f && !f.card.archived && !isCardDone(f);
+    });
+  }
+  // Call after cards are deleted for good: clears parent pointers and links that point at them.
+  function purgeRefs() {
+    var ids = {};
+    allCards().forEach(function (x) { ids[x.card.id] = true; });
+    allCards().forEach(function (x) {
+      if (x.card.parentId && !ids[x.card.parentId]) x.card.parentId = "";
+      x.card.links = x.card.links.filter(function (l) { return ids[l.cardId]; });
+    });
+  }
+  // Give every card in the given boards a new id, keeping parent/link references inside the set.
+  function reidCards(boards, dropOutsideLinks) {
+    var map = {};
+    boards.forEach(function (b) { b.lists.forEach(function (l) { l.cards.forEach(function (c) { map[c.id] = uid(); }); }); });
+    boards.forEach(function (b) { b.lists.forEach(function (l) { l.cards.forEach(function (c) {
+      c.id = map[c.id];
+      if (c.parentId && map[c.parentId]) c.parentId = map[c.parentId];
+      c.links = c.links.filter(function (k) { return map[k.cardId] || !dropOutsideLinks; })
+        .map(function (k) { return { cardId: map[k.cardId] || k.cardId, type: k.type }; });
+      c.checklists.forEach(function (cl) { cl.id = uid(); cl.items.forEach(function (i) { i.id = uid(); }); });
+    }); }); });
   }
 
   // ------------------------------------------------------------------ saving
@@ -341,7 +410,7 @@
             h("button", { onclick: function () { b.archived = false; commit(); refresh(); } }, "Reopen"),
             h("button", { class: "danger", onclick: function () {
               if (confirm("Permanently delete the board \"" + b.title + "\" and all its cards? This cannot be undone.")) {
-                state.boards.splice(state.boards.indexOf(b), 1); commit(); refresh();
+                state.boards.splice(state.boards.indexOf(b), 1); purgeRefs(); commit(); refresh();
               } } }, "Delete")));
       }));
     }
@@ -355,6 +424,8 @@
     if (!filterText) return true;
     var q = filterText.toLowerCase();
     if (c.title.toLowerCase().indexOf(q) >= 0 || c.desc.toLowerCase().indexOf(q) >= 0) return true;
+    var pf = c.parentId ? findCard(c.parentId) : null;
+    if (pf && pf.card.title.toLowerCase().indexOf(q) >= 0) return true;
     return board.labels.some(function (l) { return c.labels.indexOf(l.id) >= 0 && l.name && l.name.toLowerCase().indexOf(q) >= 0; });
   }
 
@@ -474,6 +545,20 @@
     if (total) badges.appendChild(h("span", { class: "badge" + (doneCt === total ? " check-complete" : ""), title: "Checklist items" },
       icon("check"), doneCt + "/" + total));
 
+    var kids = childrenOf(c.id);
+    if (kids.length) {
+      var kd = kids.filter(isCardDone).length;
+      badges.appendChild(h("span", { class: "badge epic-badge" + (kd === kids.length ? " check-complete" : ""), title: "Child cards done" },
+        icon("epic"), kd + "/" + kids.length));
+    }
+    if (c.links.length) {
+      if (isBlocked(c)) badges.appendChild(h("span", { class: "badge due-overdue", title: "Blocked by another card" }, icon("blocked"), "Blocked"));
+      badges.appendChild(h("span", { class: "badge", title: "Linked cards" }, icon("link"), String(c.links.length)));
+    }
+    var parentF = c.parentId ? findCard(c.parentId) : null;
+    var parentEl = parentF ? h("div", { class: "card-parent", title: "Parent: " + parentF.card.title,
+      style: { borderColor: parentF.card.cover || "#8590a2" } }, icon("up"), parentF.card.title) : null;
+
     var labelsEl = labels.length ? h("div", { class: "card-labels" + (board.labelsCollapsed ? " labels-collapsed" : ""),
       onclick: function (e) { e.stopPropagation(); board.labelsCollapsed = !board.labelsCollapsed; commit(); },
       title: "Click to show or hide label names" },
@@ -483,7 +568,7 @@
 
     var el = h("div", { class: "card", "data-card-id": c.id },
       c.cover ? h("div", { class: "card-cover", style: { background: c.cover } }) : null,
-      h("div", { class: "card-body" }, labelsEl, h("div", { class: "card-title" }, c.title), badges));
+      h("div", { class: "card-body" }, labelsEl, parentEl, h("div", { class: "card-title" }, c.title), badges));
     el.addEventListener("pointerdown", function (e) { startCardDrag(e, board, list, c, el); });
     return el;
   }
@@ -520,7 +605,8 @@
         h("button", { class: "menu-item", onclick: function () {
           var copy = JSON.parse(JSON.stringify(list));
           copy.id = uid(); copy.title = list.title + " (copy)";
-          copy.cards.forEach(function (c) { c.id = uid(); c.created = Date.now(); c.checklists.forEach(function (cl) { cl.id = uid(); cl.items.forEach(function (i) { i.id = uid(); }); }); });
+          copy.cards.forEach(function (c) { c.links = []; c.created = Date.now(); });
+          reidCards([{ lists: [copy] }], true);
           board.lists.splice(board.lists.indexOf(list) + 1, 0, copy); closePopover(); commit();
         } }, "Copy list"),
         h("button", { class: "menu-item", onclick: function () { setBody(moveAll()); } }, "Move all cards in this list…"),
@@ -575,7 +661,8 @@
         h("hr"),
         h("button", { class: "menu-item", onclick: function () {
           var copy = JSON.parse(JSON.stringify(board)); copy.id = uid(); copy.title = board.title + " (copy)"; copy.starred = false;
-          copy.lists.forEach(function (l) { l.id = uid(); l.cards.forEach(function (c) { c.id = uid(); }); });
+          copy.lists.forEach(function (l) { l.id = uid(); });
+          reidCards([copy], true);
           state.boards.push(copy); closePopover(); scheduleSave(); go("#/b/" + copy.id);
         } }, "Copy board"),
         h("button", { class: "menu-item danger", onclick: function () {
@@ -609,6 +696,7 @@
         try {
           var data = normalize(JSON.parse(r.result));
           var n = 0;
+          reidCards(data.boards, true);
           data.boards.forEach(function (b) {
             if (findBoard(b.id)) b.id = uid();  // never overwrite an existing board
             state.boards.push(b); n++;
@@ -646,7 +734,7 @@
               if (!confirm("Delete permanently? This cannot be undone.")) return;
               if (it.kind === "list") board.lists.splice(board.lists.indexOf(it.list), 1);
               else it.list.cards.splice(it.list.cards.indexOf(it.card), 1);
-              commit(); draw();
+              purgeRefs(); commit(); draw();
             } }, "Delete"))));
       });
     }
@@ -888,7 +976,7 @@
     var root = $("#modal-root");
     var f = route.cardId ? findCard(route.cardId) : null;
     if (!f || f.board.id !== route.boardId) { root.innerHTML = ""; modalCardId = null; descEditing = false; return; }
-    if (modalCardId !== f.card.id) { descEditing = false; modalCardId = f.card.id; }
+    if (modalCardId !== f.card.id) { descEditing = false; addingChildTo = null; modalCardId = f.card.id; }
     var overlay = $(".modal-overlay", root);
     var scrollTop = overlay ? overlay.scrollTop : 0;
     root.innerHTML = "";
@@ -917,7 +1005,8 @@
     });
     var listLink = h("a", { onclick: function (e) { movePopover(e.currentTarget, board, list, card); } }, list.title);
     modal.appendChild(h("div", { class: "modal-head" }, h("div", { class: "sec-icon", html: ICONS.card }),
-      h("div", { class: "modal-title-wrap" }, titleTa, h("div", { class: "modal-sub" }, "in list ", listLink))));
+      h("div", { class: "modal-title-wrap" }, titleTa, h("div", { class: "modal-sub" }, "in list ", listLink),
+        parentChip(card))));
 
     var main = h("div", { class: "modal-main" });
     var side = h("div", { class: "modal-side" });
@@ -976,6 +1065,12 @@
     // checklists
     card.checklists.forEach(function (cl) { main.appendChild(buildChecklist(card, cl)); });
 
+    // child cards (epic) and linked cards
+    var childSec = buildChildren(board, list, card);
+    if (childSec) main.appendChild(childSec);
+    var linkSec = buildLinks(card);
+    if (linkSec) main.appendChild(linkSec);
+
     // activity / comments
     var cta = h("textarea", { class: "text-input", rows: 1, placeholder: "Write a comment…" });
     autosize(cta);
@@ -1013,6 +1108,10 @@
     side.appendChild(sbtn("check", "Checklist", function (e) { addChecklistPopover(e.currentTarget, card); }));
     side.appendChild(sbtn("clock", "Dates", function (e) { datesPopover(e.currentTarget, card); }));
     side.appendChild(sbtn("cover", "Cover", function (e) { coverPopover(e.currentTarget, card); }));
+    side.appendChild(h("h4", null, "Epic & links"));
+    side.appendChild(sbtn("epic", "Child cards", function () { addingChildTo = card.id; refreshModalOnly(); }));
+    side.appendChild(sbtn("up", card.parentId ? "Change parent" : "Set parent", function (e) { parentPopover(e.currentTarget, card); }));
+    side.appendChild(sbtn("link", "Link card", function (e) { linkPopover(e.currentTarget, card); }));
     side.appendChild(h("h4", null, "Actions"));
     side.appendChild(sbtn("move", "Move", function (e) { movePopover(e.currentTarget, board, list, card); }));
     side.appendChild(sbtn("copy", "Copy", function (e) { copyPopover(e.currentTarget, board, list, card); }));
@@ -1022,7 +1121,7 @@
       side.appendChild(sbtn("restore", "Send to board", function () { card.archived = false; if (list.archived) list.archived = false; refreshModal(); }));
       side.appendChild(sbtn("trash", "Delete", function () {
         if (!confirm("Delete this card permanently? There is no undo.")) return;
-        var f = findCard(card.id); f.list.cards.splice(f.index, 1); scheduleSave(); closeCard();
+        var f = findCard(card.id); f.list.cards.splice(f.index, 1); purgeRefs(); scheduleSave(); closeCard();
       }, "danger"));
     }
 
@@ -1030,6 +1129,157 @@
     return modal;
   }
   function refreshModalOnly() { renderModal(); }
+
+  function cardWhere(f, fromBoard) {
+    return (f.board !== fromBoard ? f.board.title + " \u203A " : "") + f.list.title + (f.card.archived ? " (archived)" : "");
+  }
+  function parentChip(card) {
+    if (!card.parentId) return null;
+    var pf = findCard(card.parentId);
+    if (!pf) return null;
+    return h("div", { class: "parent-chip" }, icon("up"), "Parent: ",
+      h("a", { onclick: function () { openCard(pf.card.id); } }, pf.card.title),
+      h("button", { class: "chip-x", title: "Remove from this epic", onclick: function () { card.parentId = ""; refreshModal(); } }, icon("close")));
+  }
+
+  var addingChildTo = null;
+  function buildChildren(board, list, card) {
+    var kids = childrenOf(card.id);
+    if (!kids.length && addingChildTo !== card.id) return null;
+    var done = kids.filter(isCardDone).length;
+    var pct = kids.length ? Math.round(done * 100 / kids.length) : 0;
+    var sec = h("div", { class: "section" },
+      h("div", { class: "section-head" }, h("div", { class: "sec-icon", html: ICONS.epic }), h("h3", null, "Child cards"),
+        kids.length ? h("span", { class: "muted-sm" }, done + " of " + kids.length + " done") : null));
+    var body = h("div", { class: "section-body", style: { marginLeft: "0" } });
+    if (kids.length) body.appendChild(h("div", { class: "progress" }, h("span", { class: "progress-num" }, pct + "%"),
+      h("div", { class: "progress-bar" + (pct === 100 ? " done" : "") }, h("div", { style: { width: pct + "%" } }))));
+    kids.forEach(function (k) {
+      var isDone = isCardDone(k);
+      body.appendChild(h("div", { class: "rel-row" + (isDone ? " done" : "") },
+        h("span", { class: "rel-status" + (isDone ? " on" : ""), title: isDone ? "Done" : "Not done" }, isDone ? "\u2713" : ""),
+        h("a", { class: "rel-title", onclick: function () { openCard(k.card.id); } }, k.card.title),
+        h("span", { class: "rel-where" }, cardWhere(k, board)),
+        isBlocked(k.card) ? h("span", { class: "due-tag overdue" }, "Blocked") : null,
+        h("button", { class: "icon-btn", title: "Remove from this epic (the card is kept)", onclick: function () { k.card.parentId = ""; refreshModal(); } }, icon("close"))));
+    });
+    if (addingChildTo === card.id) {
+      var inp = h("input", { class: "text-input", placeholder: "Title of the new child card", maxlength: 16384 });
+      var sel = h("select", { class: "text-input", style: { width: "auto" } });
+      board.lists.filter(function (l) { return !l.archived; }).forEach(function (l, i) {
+        sel.appendChild(h("option", { value: l.id, selected: i === 0 }, l.title));
+      });
+      var add = function () {
+        var v = inp.value.trim(); if (!v) { inp.focus(); return; }
+        var l = findList(board, sel.value) || list;
+        var nc = newCard(v); nc.parentId = card.id; l.cards.push(nc);
+        refreshModal();
+      };
+      inp.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") add();
+        if (e.key === "Escape") { e.stopPropagation(); addingChildTo = null; refreshModalOnly(); }
+      });
+      body.appendChild(h("div", { class: "child-add" }, inp,
+        h("div", { class: "composer-actions" }, h("span", { class: "muted-sm" }, "Add to list"), sel,
+          h("button", { class: "btn-primary", onclick: add }, "Add"),
+          h("button", { class: "btn", onclick: function (e) { childPickPopover(e.currentTarget, card); } }, "Attach existing card\u2026"),
+          h("button", { class: "btn subtle", onclick: function () { addingChildTo = null; refreshModalOnly(); } }, "Done"))));
+      setTimeout(function () { inp.focus(); }, 0);
+    } else {
+      body.appendChild(h("button", { class: "btn", style: { marginLeft: "40px", marginTop: "4px" },
+        onclick: function () { addingChildTo = card.id; refreshModalOnly(); } }, "Add a child card"));
+    }
+    sec.appendChild(body);
+    return sec;
+  }
+
+  function buildLinks(card) {
+    if (!card.links.length) return null;
+    var here = findCard(card.id);
+    var sec = h("div", { class: "section" },
+      h("div", { class: "section-head" }, h("div", { class: "sec-icon", html: ICONS.link }), h("h3", null, "Linked cards"),
+        h("button", { class: "btn", onclick: function (e) { linkPopover(e.currentTarget, card); } }, "Link card")));
+    var body = h("div", { class: "section-body" });
+    LINK_ORDER.forEach(function (type) {
+      var group = card.links.filter(function (l) { return l.type === type; });
+      if (!group.length) return;
+      body.appendChild(h("div", { class: "rel-group" }, LINK_TYPES[type].label));
+      group.forEach(function (l) {
+        var f = findCard(l.cardId);
+        if (!f) return;
+        var isDone = isCardDone(f);
+        body.appendChild(h("div", { class: "rel-row" + (isDone ? " done" : "") + (type === "blocked" && !isDone ? " blocking" : "") },
+          h("span", { class: "rel-status" + (isDone ? " on" : ""), title: isDone ? "Done" : "Not done" }, isDone ? "\u2713" : ""),
+          h("a", { class: "rel-title", onclick: function () { openCard(f.card.id); } }, f.card.title),
+          h("span", { class: "rel-where" }, cardWhere(f, here.board)),
+          h("button", { class: "icon-btn", title: "Remove link", onclick: function () { removeLink(card, f.card); refreshModal(); } }, icon("close"))));
+      });
+    });
+    sec.appendChild(body);
+    return sec;
+  }
+
+  // Searchable list of cards across all open boards.
+  function cardPicker(opts) {
+    var wrap = h("div");
+    var q = h("input", { class: "text-input", placeholder: "Search cards by title\u2026" });
+    var results = h("div", { class: "pick-results" });
+    var here = findCard(opts.selfId);
+    function draw() {
+      results.innerHTML = "";
+      var term = q.value.trim().toLowerCase();
+      var all = allCards().filter(function (x) {
+        return !x.card.archived && !x.board.archived && !x.list.archived && x.card.id !== opts.selfId &&
+          (!opts.filter || opts.filter(x)) && (!term || x.card.title.toLowerCase().indexOf(term) >= 0);
+      });
+      // cards on the same board first
+      all.sort(function (a, b) { return (a.board === (here && here.board) ? 0 : 1) - (b.board === (here && here.board) ? 0 : 1); });
+      if (!all.length) { results.appendChild(h("p", { class: "muted" }, "No matching cards.")); return; }
+      all.slice(0, 60).forEach(function (x) {
+        results.appendChild(h("button", { class: "pick-item", onclick: function () { opts.onPick(x); } },
+          h("div", { class: "pick-title" }, x.card.title),
+          h("div", { class: "pick-where" }, (x.board !== (here && here.board) ? x.board.title + " \u203A " : "") + x.list.title)));
+      });
+    }
+    q.addEventListener("input", draw);
+    draw();
+    wrap.appendChild(q); wrap.appendChild(results);
+    setTimeout(function () { q.focus(); }, 0);
+    return wrap;
+  }
+
+  function parentPopover(anchor, card) {
+    var top = card.parentId ? h("button", { class: "btn", style: { width: "100%", justifyContent: "center", marginBottom: "8px" },
+      onclick: function () { card.parentId = ""; closePopover(); refreshModal(); } }, "Remove current parent") : null;
+    openPopover(anchor, "Choose parent card", h("div", null, top,
+      h("p", { class: "muted" }, "This card becomes a child of the card you pick."),
+      cardPicker({ selfId: card.id,
+        filter: function (x) { return !wouldCycle(card.id, x.card.id); },
+        onPick: function (x) { card.parentId = x.card.id; closePopover(); refreshModal(); } })));
+  }
+
+  function childPickPopover(anchor, card) {
+    openPopover(anchor, "Attach existing card", h("div", null,
+      h("p", { class: "muted" }, "The card you pick becomes a child of this one."),
+      cardPicker({ selfId: card.id,
+        filter: function (x) { return x.card.parentId !== card.id && !wouldCycle(x.card.id, card.id); },
+        onPick: function (x) {
+          var had = x.card.parentId; x.card.parentId = card.id; closePopover(); refreshModal();
+          if (had) toast("Moved from its previous epic.");
+        } })));
+  }
+
+  function linkPopover(anchor, card) {
+    var typeSel = h("select");
+    ["relates", "blocks", "blocked", "duplicates", "duplicated"].forEach(function (t) {
+      typeSel.appendChild(h("option", { value: t }, "This card " + LINK_TYPES[t].label.toLowerCase() + "\u2026"));
+    });
+    openPopover(anchor, "Link a card", h("div", null,
+      h("label", { class: "field-label", style: { marginTop: "0" } }, "Link type"), typeSel,
+      h("label", { class: "field-label" }, "Card"),
+      cardPicker({ selfId: card.id,
+        onPick: function (x) { addLink(card, x.card, typeSel.value); closePopover(); refreshModal(); } })));
+  }
 
   function linkify(text) {
     var out = [], re = /(https?:\/\/[^\s<>"']+)/g, last = 0, m;
@@ -1071,6 +1321,13 @@
       var row = h("div", { class: "check-item" + (it.done ? " done" : "") },
         h("input", { type: "checkbox", checked: it.done, onchange: function (e) { it.done = e.target.checked; refreshModal(); } }),
         text,
+        h("button", { class: "icon-btn", title: "Convert to child card", onclick: function () {
+          var f = findCard(card.id); if (!f) return;
+          var nc = newCard(it.text); nc.parentId = card.id;
+          var target = f.board.lists.filter(function (l) { return !l.archived; })[0] || f.list;
+          target.cards.push(nc);
+          cl.items.splice(cl.items.indexOf(it), 1); refreshModal(); toast("Made a child card in \u201c" + target.title + "\u201d.");
+        } }, icon("epic")),
         h("button", { class: "icon-btn", title: "Delete item", onclick: function () { cl.items.splice(cl.items.indexOf(it), 1); refreshModal(); } }, icon("trash")));
       text.addEventListener("click", function () {
         var ta = h("textarea", { class: "text-input", rows: 1 }); ta.value = it.text; autosize(ta);
@@ -1293,7 +1550,7 @@
       h("div", { class: "actions" }, h("button", { class: "btn-primary", onclick: function () {
         var dst = pick.value(); if (!dst.list) return;
         var c = JSON.parse(JSON.stringify(card));
-        c.id = uid(); c.title = title.value.trim() || card.title; c.created = Date.now(); c.comments = []; c.archived = false;
+        c.id = uid(); c.title = title.value.trim() || card.title; c.created = Date.now(); c.comments = []; c.archived = false; c.links = [];
         if (!keepCl.checked) c.checklists = []; else c.checklists.forEach(function (cl) { cl.id = uid(); cl.items.forEach(function (i) { i.id = uid(); }); });
         if (!keepLb.checked) c.labels = []; else remapLabels(c, board, dst.board);
         insertAtVisible(dst.list, c, dst.pos);
