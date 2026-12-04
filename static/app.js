@@ -42,7 +42,6 @@
     activity: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h13"/></svg>',
     filter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg>',
     link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
-    epic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="15" width="8" height="6" rx="1.5"/><rect x="13" y="7" width="8" height="6" rx="1.5" opacity=".55"/><path d="M7 9v9h6M7 10h6"/></svg>',
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
     blocked: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>',
     pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'
@@ -137,7 +136,7 @@
   }
   function newCard(title) {
     return { id: uid(), title: title, desc: "", labels: [], due: "", dueComplete: false, checklists: [],
-      comments: [], cover: "", archived: false, created: Date.now(), parentId: "", links: [] };
+      comments: [], cover: "", archived: false, created: Date.now(), links: [] };
   }
   function newList(title) { return { id: uid(), title: title, archived: false, cards: [] }; }
   function newBoard(title, bg) {
@@ -148,23 +147,22 @@
     var b = newBoard("Welcome board", BACKGROUNDS[0]);
     b.labels[0].name = "Easy"; b.labels[3].name = "Urgent"; b.labels[5].name = "Info";
     var todo = b.lists[0], doing = b.lists[1], done = b.lists[2];
-    var c1 = newCard("Click a card to open it"); c1.desc = "Cards have a description, labels, a due date, checklists and comments.\n\nUse the buttons on the right of this window to add more.";
+    var c1 = newCard("Click a card to open it"); c1.desc = "Cards have a description, labels, a due date, task lists and comments.\n\nUse the buttons on the right of this window to add more.";
     c1.labels = [b.labels[5].id];
     var c2 = newCard("Drag cards between lists"); c2.labels = [b.labels[0].id];
     var c3 = newCard("Drag a list by its title to reorder lists");
     var d = new Date(Date.now() + 2 * 86400000);
-    var c4 = newCard("Try a due date and a checklist");
+    var c4 = newCard("Try a due date and a task list");
     c4.due = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T17:00";
-    c4.checklists = [{ id: uid(), title: "Checklist", items: [
-      { id: uid(), text: "Open this card", done: true }, { id: uid(), text: "Tick an item", done: false },
-      { id: uid(), text: "Add your own item", done: false }] }];
+    var d1 = new Date(Date.now() + 86400000), dStr = d1.getFullYear() + "-" + pad(d1.getMonth() + 1) + "-" + pad(d1.getDate());
+    c4.checklists = [{ id: uid(), title: "Tasks", items: [
+      { id: uid(), text: "Open this card", done: true, due: "", note: "" },
+      { id: uid(), text: "Tick a task", done: false, due: dStr, note: "Tasks can have their own due date and notes." },
+      { id: uid(), text: "Add your own task", done: false, due: "", note: "" }] }];
     c4.labels = [b.labels[3].id];
     var c5 = newCard("Everything saves automatically to kanban_data.json"); c5.cover = "#4bce97";
-    var epic = newCard("Example epic: open me to see its child cards"); epic.cover = "#9f8fef";
-    epic.desc = "A card becomes an epic as soon as it has child cards. Use \u201cChild cards\u201d on the right to add new ones or attach existing cards.";
-    c2.parentId = epic.id; c3.parentId = epic.id; c5.parentId = epic.id;
     c1.links = [{ cardId: c4.id, type: "relates" }]; c4.links = [{ cardId: c1.id, type: "relates" }];
-    todo.cards = [epic, c1, c2, c3]; doing.cards = [c4]; done.cards = [c5];
+    todo.cards = [c1, c2, c3]; doing.cards = [c4]; done.cards = [c5];
     return { version: 1, boards: [b] };
   }
   function normalize(data) {
@@ -180,9 +178,13 @@
           c.id = c.id || uid(); c.title = c.title || ""; c.desc = c.desc || "";
           c.labels = Array.isArray(c.labels) ? c.labels : [];
           c.checklists = Array.isArray(c.checklists) ? c.checklists : [];
+          c.checklists.forEach(function (cl) {
+            cl.items = Array.isArray(cl.items) ? cl.items : [];
+            cl.items.forEach(function (it) { it.due = it.due || ""; it.note = it.note || ""; it.done = !!it.done; });
+          });
           c.comments = Array.isArray(c.comments) ? c.comments : [];
           c.due = c.due || ""; c.dueComplete = !!c.dueComplete; c.cover = c.cover || "";
-          c.parentId = c.parentId || ""; c.links = Array.isArray(c.links) ? c.links : [];
+          delete c.parentId; c.links = Array.isArray(c.links) ? c.links : [];
         });
       });
     });
@@ -202,21 +204,15 @@
     return null;
   }
 
-  // ------------------------------------------------------------------ epics (child cards) and links
+  // ------------------------------------------------------------------ card links
   function allCards() {
     var out = [];
     state.boards.forEach(function (b) { b.lists.forEach(function (l) { l.cards.forEach(function (c) { out.push({ board: b, list: l, card: c }); }); }); });
     return out;
   }
-  function childrenOf(cardId) { return allCards().filter(function (x) { return x.card.parentId === cardId && !x.card.archived; }); }
   // A card counts as done when it sits in a list called Done/Complete/Closed/Finished, or its due date is ticked complete.
   function isDoneList(list) { return /\b(done|complete|completed|closed|finished)\b/i.test(list.title); }
   function isCardDone(f) { return !!(f && (f.card.dueComplete || isDoneList(f.list))); }
-  function wouldCycle(childId, parentId) {
-    var p = parentId, guard = 0;
-    while (p && guard++ < 1000) { if (p === childId) return true; var f = findCard(p); p = f ? f.card.parentId : ""; }
-    return false;
-  }
   var LINK_TYPES = {
     relates: { label: "Relates to", inverse: "relates" },
     blocks: { label: "Blocks", inverse: "blocked" },
@@ -240,22 +236,20 @@
       var f = findCard(l.cardId); return f && !f.card.archived && !isCardDone(f);
     });
   }
-  // Call after cards are deleted for good: clears parent pointers and links that point at them.
+  // Call after cards are deleted for good: clears links that point at them.
   function purgeRefs() {
     var ids = {};
     allCards().forEach(function (x) { ids[x.card.id] = true; });
     allCards().forEach(function (x) {
-      if (x.card.parentId && !ids[x.card.parentId]) x.card.parentId = "";
       x.card.links = x.card.links.filter(function (l) { return ids[l.cardId]; });
     });
   }
-  // Give every card in the given boards a new id, keeping parent/link references inside the set.
+  // Give every card in the given boards a new id, keeping link references inside the set.
   function reidCards(boards, dropOutsideLinks) {
     var map = {};
     boards.forEach(function (b) { b.lists.forEach(function (l) { l.cards.forEach(function (c) { map[c.id] = uid(); }); }); });
     boards.forEach(function (b) { b.lists.forEach(function (l) { l.cards.forEach(function (c) {
       c.id = map[c.id];
-      if (c.parentId && map[c.parentId]) c.parentId = map[c.parentId];
       c.links = c.links.filter(function (k) { return map[k.cardId] || !dropOutsideLinks; })
         .map(function (k) { return { cardId: map[k.cardId] || k.cardId, type: k.type }; });
       c.checklists.forEach(function (cl) { cl.id = uid(); cl.items.forEach(function (i) { i.id = uid(); }); });
@@ -424,8 +418,7 @@
     if (!filterText) return true;
     var q = filterText.toLowerCase();
     if (c.title.toLowerCase().indexOf(q) >= 0 || c.desc.toLowerCase().indexOf(q) >= 0) return true;
-    var pf = c.parentId ? findCard(c.parentId) : null;
-    if (pf && pf.card.title.toLowerCase().indexOf(q) >= 0) return true;
+    if (c.checklists.some(function (cl) { return cl.items.some(function (it) { return it.text.toLowerCase().indexOf(q) >= 0; }); })) return true;
     return board.labels.some(function (l) { return c.labels.indexOf(l.id) >= 0 && l.name && l.name.toLowerCase().indexOf(q) >= 0; });
   }
 
@@ -540,24 +533,20 @@
       icon(ds === "complete" ? "check" : "clock"), fmtDue(c.due, false)));
     if (c.desc.trim()) badges.appendChild(h("span", { class: "badge", title: "This card has a description." }, icon("desc")));
     if (c.comments.length) badges.appendChild(h("span", { class: "badge", title: "Comments" }, icon("comment"), String(c.comments.length)));
-    var total = 0, doneCt = 0;
-    c.checklists.forEach(function (cl) { cl.items.forEach(function (it) { total++; if (it.done) doneCt++; }); });
-    if (total) badges.appendChild(h("span", { class: "badge" + (doneCt === total ? " check-complete" : ""), title: "Checklist items" },
+    var total = 0, doneCt = 0, worst = "";
+    c.checklists.forEach(function (cl) { cl.items.forEach(function (it) {
+      total++; if (it.done) { doneCt++; return; }
+      var st = taskDueState(it);
+      if (st === "overdue" || (st === "soon" && worst !== "overdue")) worst = st;
+    }); });
+    if (total) badges.appendChild(h("span", { class: "badge" + (doneCt === total ? " check-complete" : worst ? " due-" + worst : ""),
+      title: worst === "overdue" ? "A task is overdue" : worst === "soon" ? "A task is due soon" : "Tasks done" },
       icon("check"), doneCt + "/" + total));
 
-    var kids = childrenOf(c.id);
-    if (kids.length) {
-      var kd = kids.filter(isCardDone).length;
-      badges.appendChild(h("span", { class: "badge epic-badge" + (kd === kids.length ? " check-complete" : ""), title: "Child cards done" },
-        icon("epic"), kd + "/" + kids.length));
-    }
     if (c.links.length) {
       if (isBlocked(c)) badges.appendChild(h("span", { class: "badge due-overdue", title: "Blocked by another card" }, icon("blocked"), "Blocked"));
       badges.appendChild(h("span", { class: "badge", title: "Linked cards" }, icon("link"), String(c.links.length)));
     }
-    var parentF = c.parentId ? findCard(c.parentId) : null;
-    var parentEl = parentF ? h("div", { class: "card-parent", title: "Parent: " + parentF.card.title,
-      style: { borderColor: parentF.card.cover || "#8590a2" } }, icon("up"), parentF.card.title) : null;
 
     var labelsEl = labels.length ? h("div", { class: "card-labels" + (board.labelsCollapsed ? " labels-collapsed" : ""),
       onclick: function (e) { e.stopPropagation(); board.labelsCollapsed = !board.labelsCollapsed; commit(); },
@@ -568,7 +557,7 @@
 
     var el = h("div", { class: "card", "data-card-id": c.id },
       c.cover ? h("div", { class: "card-cover", style: { background: c.cover } }) : null,
-      h("div", { class: "card-body" }, labelsEl, parentEl, h("div", { class: "card-title" }, c.title), badges));
+      h("div", { class: "card-body" }, labelsEl, h("div", { class: "card-title" }, c.title), badges));
     el.addEventListener("pointerdown", function (e) { startCardDrag(e, board, list, c, el); });
     return el;
   }
@@ -976,7 +965,7 @@
     var root = $("#modal-root");
     var f = route.cardId ? findCard(route.cardId) : null;
     if (!f || f.board.id !== route.boardId) { root.innerHTML = ""; modalCardId = null; descEditing = false; return; }
-    if (modalCardId !== f.card.id) { descEditing = false; addingChildTo = null; modalCardId = f.card.id; }
+    if (modalCardId !== f.card.id) { descEditing = false; addingItemTo = null; modalCardId = f.card.id; }
     var overlay = $(".modal-overlay", root);
     var scrollTop = overlay ? overlay.scrollTop : 0;
     root.innerHTML = "";
@@ -1005,8 +994,7 @@
     });
     var listLink = h("a", { onclick: function (e) { movePopover(e.currentTarget, board, list, card); } }, list.title);
     modal.appendChild(h("div", { class: "modal-head" }, h("div", { class: "sec-icon", html: ICONS.card }),
-      h("div", { class: "modal-title-wrap" }, titleTa, h("div", { class: "modal-sub" }, "in list ", listLink),
-        parentChip(card))));
+      h("div", { class: "modal-title-wrap" }, titleTa, h("div", { class: "modal-sub" }, "in list ", listLink))));
 
     var main = h("div", { class: "modal-main" });
     var side = h("div", { class: "modal-side" });
@@ -1065,9 +1053,7 @@
     // checklists
     card.checklists.forEach(function (cl) { main.appendChild(buildChecklist(card, cl)); });
 
-    // child cards (epic) and linked cards
-    var childSec = buildChildren(board, list, card);
-    if (childSec) main.appendChild(childSec);
+    // linked cards
     var linkSec = buildLinks(card);
     if (linkSec) main.appendChild(linkSec);
 
@@ -1105,12 +1091,12 @@
     function sbtn(name, text, fn, cls) { return h("button", { class: "side-btn" + (cls ? " " + cls : ""), onclick: fn }, icon(name), text); }
     side.appendChild(h("h4", null, "Add to card"));
     side.appendChild(sbtn("label", "Labels", function (e) { labelsPopover(e.currentTarget, board, card); }));
-    side.appendChild(sbtn("check", "Checklist", function (e) { addChecklistPopover(e.currentTarget, card); }));
+    side.appendChild(sbtn("check", "Tasks", function (e) {
+      if (!card.checklists.length) { var cl = { id: uid(), title: "Tasks", items: [] }; card.checklists.push(cl); addingItemTo = cl.id; refreshModal(); }
+      else addChecklistPopover(e.currentTarget, card);
+    }));
     side.appendChild(sbtn("clock", "Dates", function (e) { datesPopover(e.currentTarget, card); }));
     side.appendChild(sbtn("cover", "Cover", function (e) { coverPopover(e.currentTarget, card); }));
-    side.appendChild(h("h4", null, "Epic & links"));
-    side.appendChild(sbtn("epic", "Child cards", function () { addingChildTo = card.id; refreshModalOnly(); }));
-    side.appendChild(sbtn("up", card.parentId ? "Change parent" : "Set parent", function (e) { parentPopover(e.currentTarget, card); }));
     side.appendChild(sbtn("link", "Link card", function (e) { linkPopover(e.currentTarget, card); }));
     side.appendChild(h("h4", null, "Actions"));
     side.appendChild(sbtn("move", "Move", function (e) { movePopover(e.currentTarget, board, list, card); }));
@@ -1133,66 +1119,6 @@
   function cardWhere(f, fromBoard) {
     return (f.board !== fromBoard ? f.board.title + " \u203A " : "") + f.list.title + (f.card.archived ? " (archived)" : "");
   }
-  function parentChip(card) {
-    if (!card.parentId) return null;
-    var pf = findCard(card.parentId);
-    if (!pf) return null;
-    return h("div", { class: "parent-chip" }, icon("up"), "Parent: ",
-      h("a", { onclick: function () { openCard(pf.card.id); } }, pf.card.title),
-      h("button", { class: "chip-x", title: "Remove from this epic", onclick: function () { card.parentId = ""; refreshModal(); } }, icon("close")));
-  }
-
-  var addingChildTo = null;
-  function buildChildren(board, list, card) {
-    var kids = childrenOf(card.id);
-    if (!kids.length && addingChildTo !== card.id) return null;
-    var done = kids.filter(isCardDone).length;
-    var pct = kids.length ? Math.round(done * 100 / kids.length) : 0;
-    var sec = h("div", { class: "section" },
-      h("div", { class: "section-head" }, h("div", { class: "sec-icon", html: ICONS.epic }), h("h3", null, "Child cards"),
-        kids.length ? h("span", { class: "muted-sm" }, done + " of " + kids.length + " done") : null));
-    var body = h("div", { class: "section-body", style: { marginLeft: "0" } });
-    if (kids.length) body.appendChild(h("div", { class: "progress" }, h("span", { class: "progress-num" }, pct + "%"),
-      h("div", { class: "progress-bar" + (pct === 100 ? " done" : "") }, h("div", { style: { width: pct + "%" } }))));
-    kids.forEach(function (k) {
-      var isDone = isCardDone(k);
-      body.appendChild(h("div", { class: "rel-row" + (isDone ? " done" : "") },
-        h("span", { class: "rel-status" + (isDone ? " on" : ""), title: isDone ? "Done" : "Not done" }, isDone ? "\u2713" : ""),
-        h("a", { class: "rel-title", onclick: function () { openCard(k.card.id); } }, k.card.title),
-        h("span", { class: "rel-where" }, cardWhere(k, board)),
-        isBlocked(k.card) ? h("span", { class: "due-tag overdue" }, "Blocked") : null,
-        h("button", { class: "icon-btn", title: "Remove from this epic (the card is kept)", onclick: function () { k.card.parentId = ""; refreshModal(); } }, icon("close"))));
-    });
-    if (addingChildTo === card.id) {
-      var inp = h("input", { class: "text-input", placeholder: "Title of the new child card", maxlength: 16384 });
-      var sel = h("select", { class: "text-input", style: { width: "auto" } });
-      board.lists.filter(function (l) { return !l.archived; }).forEach(function (l, i) {
-        sel.appendChild(h("option", { value: l.id, selected: i === 0 }, l.title));
-      });
-      var add = function () {
-        var v = inp.value.trim(); if (!v) { inp.focus(); return; }
-        var l = findList(board, sel.value) || list;
-        var nc = newCard(v); nc.parentId = card.id; l.cards.push(nc);
-        refreshModal();
-      };
-      inp.addEventListener("keydown", function (e) {
-        if (e.key === "Enter") add();
-        if (e.key === "Escape") { e.stopPropagation(); addingChildTo = null; refreshModalOnly(); }
-      });
-      body.appendChild(h("div", { class: "child-add" }, inp,
-        h("div", { class: "composer-actions" }, h("span", { class: "muted-sm" }, "Add to list"), sel,
-          h("button", { class: "btn-primary", onclick: add }, "Add"),
-          h("button", { class: "btn", onclick: function (e) { childPickPopover(e.currentTarget, card); } }, "Attach existing card\u2026"),
-          h("button", { class: "btn subtle", onclick: function () { addingChildTo = null; refreshModalOnly(); } }, "Done"))));
-      setTimeout(function () { inp.focus(); }, 0);
-    } else {
-      body.appendChild(h("button", { class: "btn", style: { marginLeft: "40px", marginTop: "4px" },
-        onclick: function () { addingChildTo = card.id; refreshModalOnly(); } }, "Add a child card"));
-    }
-    sec.appendChild(body);
-    return sec;
-  }
-
   function buildLinks(card) {
     if (!card.links.length) return null;
     var here = findCard(card.id);
@@ -1248,27 +1174,6 @@
     return wrap;
   }
 
-  function parentPopover(anchor, card) {
-    var top = card.parentId ? h("button", { class: "btn", style: { width: "100%", justifyContent: "center", marginBottom: "8px" },
-      onclick: function () { card.parentId = ""; closePopover(); refreshModal(); } }, "Remove current parent") : null;
-    openPopover(anchor, "Choose parent card", h("div", null, top,
-      h("p", { class: "muted" }, "This card becomes a child of the card you pick."),
-      cardPicker({ selfId: card.id,
-        filter: function (x) { return !wouldCycle(card.id, x.card.id); },
-        onPick: function (x) { card.parentId = x.card.id; closePopover(); refreshModal(); } })));
-  }
-
-  function childPickPopover(anchor, card) {
-    openPopover(anchor, "Attach existing card", h("div", null,
-      h("p", { class: "muted" }, "The card you pick becomes a child of this one."),
-      cardPicker({ selfId: card.id,
-        filter: function (x) { return x.card.parentId !== card.id && !wouldCycle(x.card.id, card.id); },
-        onPick: function (x) {
-          var had = x.card.parentId; x.card.parentId = card.id; closePopover(); refreshModal();
-          if (had) toast("Moved from its previous epic.");
-        } })));
-  }
-
   function linkPopover(anchor, card) {
     var typeSel = h("select");
     ["relates", "blocks", "blocked", "duplicates", "duplicated"].forEach(function (t) {
@@ -1293,6 +1198,34 @@
   }
 
   var hideChecked = {};
+  var editingNote = null;
+  function taskDueState(it) {
+    if (!it.due || it.done) return "";
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(it.due); if (!m) return "";
+    var end = new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 59).getTime(), now = Date.now();
+    if (end < now) return "overdue";
+    if (end - now < 24 * 3600 * 1000) return "soon";
+    return "";
+  }
+  function noteEditor(it) {
+    var ta = h("textarea", { class: "text-input", rows: 2, placeholder: "Notes for this task" }); ta.value = it.note; autosize(ta);
+    var save = function () { it.note = ta.value.trim(); editingNote = null; refreshModal(); };
+    ta.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save();
+      if (e.key === "Escape") { e.stopPropagation(); editingNote = null; refreshModalOnly(); }
+    });
+    setTimeout(function () { ta.focus(); }, 0);
+    return h("div", { class: "task-note-edit" }, ta, h("div", { class: "composer-actions" },
+      h("button", { class: "btn-primary", onclick: save }, "Save"),
+      h("button", { class: "btn subtle", onclick: function () { editingNote = null; refreshModalOnly(); } }, "Cancel")));
+  }
+  function taskDatePopover(anchor, it) {
+    var d = it.due || (function () { var t = new Date(); return t.getFullYear() + "-" + pad(t.getMonth() + 1) + "-" + pad(t.getDate()); })();
+    var inp = h("input", { type: "date", class: "text-input", value: d.slice(0, 10) });
+    openPopover(anchor, "Task due date", h("div", null, inp, h("div", { class: "actions" },
+      h("button", { class: "btn-primary", style: { flex: 1 }, onclick: function () { if (inp.value) { it.due = inp.value; closePopover(); refreshModal(); } } }, "Save"),
+      it.due ? h("button", { class: "btn", style: { flex: 1, justifyContent: "center" }, onclick: function () { it.due = ""; closePopover(); refreshModal(); } }, "Remove") : null)));
+  }
   var addingItemTo = null;
   function buildChecklist(card, cl) {
     var total = cl.items.length, done = cl.items.filter(function (i) { return i.done; }).length;
@@ -1308,9 +1241,9 @@
     var sec = h("div", { class: "section" },
       h("div", { class: "section-head" }, h("div", { class: "sec-icon", html: ICONS.check }), titleEl,
         done ? h("button", { class: "btn", onclick: function () { hideChecked[cl.id] = !hideChecked[cl.id]; refreshModalOnly(); } },
-          hideChecked[cl.id] ? "Show checked items (" + done + ")" : "Hide checked items") : null,
+          hideChecked[cl.id] ? "Show completed (" + done + ")" : "Hide completed") : null,
         h("button", { class: "btn", onclick: function () {
-          if (!cl.items.length || confirm("Delete the checklist \"" + cl.title + "\"?")) { card.checklists.splice(card.checklists.indexOf(cl), 1); refreshModal(); }
+          if (!cl.items.length || confirm("Delete the task list \"" + cl.title + "\" and all its tasks?")) { card.checklists.splice(card.checklists.indexOf(cl), 1); refreshModal(); }
         } }, "Delete")));
     var body = h("div", { class: "section-body", style: { marginLeft: "0" } });
     body.appendChild(h("div", { class: "progress" }, h("span", { class: "progress-num" }, pct + "%"),
@@ -1320,15 +1253,15 @@
       var text = h("div", { class: "check-text" }, it.text);
       var row = h("div", { class: "check-item" + (it.done ? " done" : "") },
         h("input", { type: "checkbox", checked: it.done, onchange: function (e) { it.done = e.target.checked; refreshModal(); } }),
-        text,
-        h("button", { class: "icon-btn", title: "Convert to child card", onclick: function () {
-          var f = findCard(card.id); if (!f) return;
-          var nc = newCard(it.text); nc.parentId = card.id;
-          var target = f.board.lists.filter(function (l) { return !l.archived; })[0] || f.list;
-          target.cards.push(nc);
-          cl.items.splice(cl.items.indexOf(it), 1); refreshModal(); toast("Made a child card in \u201c" + target.title + "\u201d.");
-        } }, icon("epic")),
-        h("button", { class: "icon-btn", title: "Delete item", onclick: function () { cl.items.splice(cl.items.indexOf(it), 1); refreshModal(); } }, icon("trash")));
+        h("div", { class: "task-main" }, text,
+          it.note && editingNote !== it.id ? h("div", { class: "task-note", title: "Click to edit note", onclick: function () { editingNote = it.id; refreshModalOnly(); } }, it.note) : null,
+          editingNote === it.id ? noteEditor(it) : null),
+        it.due ? h("button", { class: "task-due " + (it.done ? "complete" : taskDueState(it)), title: "Change task due date",
+          onclick: function (e) { taskDatePopover(e.currentTarget, it); } }, icon("clock"), fmtDue(it.due, false)) : null,
+        h("div", { class: "task-tools" },
+          !it.due ? h("button", { class: "icon-btn", title: "Set a due date", onclick: function (e) { taskDatePopover(e.currentTarget, it); } }, icon("clock")) : null,
+          h("button", { class: "icon-btn", title: it.note ? "Edit note" : "Add a note", onclick: function () { editingNote = it.id; refreshModalOnly(); } }, icon("desc")),
+          h("button", { class: "icon-btn", title: "Delete task", onclick: function () { cl.items.splice(cl.items.indexOf(it), 1); refreshModal(); } }, icon("trash"))));
       text.addEventListener("click", function () {
         var ta = h("textarea", { class: "text-input", rows: 1 }); ta.value = it.text; autosize(ta);
         var ok = false;
@@ -1343,10 +1276,10 @@
       body.appendChild(row);
     });
     if (addingItemTo === cl.id) {
-      var ta = h("textarea", { class: "text-input", rows: 1, placeholder: "Add an item" }); autosize(ta);
+      var ta = h("textarea", { class: "text-input", rows: 1, placeholder: "Add a task (paste several lines to add several)" }); autosize(ta);
       var add = function () {
         var v = ta.value.trim(); if (!v) { ta.focus(); return; }
-        v.split(/\n+/).forEach(function (line) { line = line.trim(); if (line) cl.items.push({ id: uid(), text: line, done: false }); });
+        v.split(/\n+/).forEach(function (line) { line = line.trim(); if (line) cl.items.push({ id: uid(), text: line, done: false, due: "", note: "" }); });
         refreshModal();
       };
       ta.addEventListener("keydown", function (e) {
@@ -1359,7 +1292,7 @@
       setTimeout(function () { ta.focus(); }, 0);
     } else {
       body.appendChild(h("button", { class: "btn", style: { marginLeft: "40px", marginTop: "4px" },
-        onclick: function () { addingItemTo = cl.id; refreshModalOnly(); } }, "Add an item"));
+        onclick: function () { addingItemTo = cl.id; refreshModalOnly(); } }, "Add a task"));
     }
     sec.appendChild(body);
     return sec;
@@ -1445,14 +1378,14 @@
   }
 
   function addChecklistPopover(anchor, card) {
-    var inp = h("input", { class: "text-input", value: "Checklist", maxlength: 512 });
+    var inp = h("input", { class: "text-input", value: "Tasks", maxlength: 512 });
     function add() {
-      var v = inp.value.trim() || "Checklist";
+      var v = inp.value.trim() || "Tasks";
       var cl = { id: uid(), title: v, items: [] };
       card.checklists.push(cl); addingItemTo = cl.id; closePopover(); refreshModal();
     }
     inp.addEventListener("keydown", function (e) { if (e.key === "Enter") add(); });
-    openPopover(anchor, "Add checklist", h("div", null, h("label", { class: "field-label" }, "Title"), inp,
+    openPopover(anchor, "Add another task list", h("div", null, h("label", { class: "field-label" }, "Title"), inp,
       h("div", { class: "actions" }, h("button", { class: "btn-primary", onclick: add }, "Add"))));
     inp.focus(); inp.select();
   }
@@ -1544,7 +1477,7 @@
     openPopover(anchor, "Copy card", h("div", null,
       h("label", { class: "field-label" }, "Title"), title,
       h("label", { class: "field-label" }, "Keep…"),
-      card.checklists.length ? h("label", { class: "row" }, keepCl, "Checklists") : null,
+      card.checklists.length ? h("label", { class: "row" }, keepCl, "Tasks") : null,
       card.labels.length ? h("label", { class: "row" }, keepLb, "Labels") : null,
       h("label", { class: "field-label" }, "Copy to…"), pick.el,
       h("div", { class: "actions" }, h("button", { class: "btn-primary", onclick: function () {

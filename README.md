@@ -37,13 +37,12 @@ The board is only reachable from this computer (it listens on 127.0.0.1).
 - **Cards:** "+ Add a card" at the bottom of a list (Enter adds, keeps the box open for the
   next one). Drag cards within and between lists. Click a card to open it.
 - **Card window:** title, description (links are clickable), labels, due date with a
-  complete checkbox, checklists with progress bar, comments, colour cover, move, copy,
+  complete checkbox, task lists with progress bar, comments, colour cover, move, copy,
   archive / delete.
-- **Epics (child cards):** open a card and click **Child cards** to add new child cards or
-  attach existing ones. The epic shows a progress bar; a child counts as done when it is in a
-  list whose name contains "Done" / "Complete" / "Closed" / "Finished", or its due date is ticked
-  complete. Child cards show their epic's name on the board. **Set parent** works from the
-  child's side, and a checklist item can be turned into a child card with its epic icon.
+- **Tasks:** click **Tasks** on a card to add a task list (paste several lines to add several
+  tasks at once). Each task can have its own due date (clock icon) and notes (lines icon).
+  The card on the board shows tasks done, and turns red when a task is overdue or yellow
+  when one is due within a day.
 - **Linked cards:** **Link card** connects any two cards, even on different boards: relates to,
   blocks / is blocked by, duplicates / is duplicated by. A card blocked by an unfinished card
   shows a red "Blocked" badge.
