@@ -2618,7 +2618,7 @@
   // ---------- sharing docs with another copy of the app
   // A share file holds a page, a page with the pages inside it, or a whole space, plus their pictures.
   // Pages keep a "shareId" so the same pages can later be updated in place instead of copied again.
-  var SHARE_KIND = "inbrowser-kanban-docs";
+  var SHARE_KIND = "inbrowser-kanban-docs";  // file format id: keep it so share files from older copies still import
   function shareKey(x) { return x.shareId || x.id; }
   function pageByShareKey(key) { return state.pages.filter(function (p) { return !p.deleted && shareKey(p) === key; })[0] || null; }
   function treeOrder(spaceId, parentId) {
@@ -2682,8 +2682,8 @@
       h("button", { class: "share-option", onclick: function () {
         var data = buildShare(space, pages());
         downloadBlob(name + ".docs.json", JSON.stringify(data, null, 1), "application/json");
-        closePopover(); toast("Share file downloaded. The other person uses Docs › Import shared docs.");
-      } }, icon("doc"), h("span", null, h("b", null, "Share file"), h("span", { class: "share-hint" }, "For a co-worker who also runs " + APP_NAME + ". They import it from Docs, and can import a newer copy later to update it."))),
+        closePopover(); toast("Share file downloaded. The other person uses Log › Import shared docs.");
+      } }, icon("doc"), h("span", null, h("b", null, "Share file"), h("span", { class: "share-hint" }, "For a co-worker who also runs " + APP_NAME + ". They import it from Log, and can import a newer copy later to update it."))),
       h("button", { class: "share-option", onclick: function () {
         downloadBlob(name + ".html", docsHtml(space, pages(), name), "text/html");
         closePopover(); toast("Web page downloaded. It opens in any browser.");
@@ -2751,7 +2751,7 @@
       "@media print{.side,.top{display:none}main{padding:0}.page{page-break-after:always;border:0}}\n</style></head><body id=\"top\"><div class=\"wrap\">" +
       "<nav class=\"side\"><div class=\"space\"><span class=\"badge\" style=\"background:" + esc(space.color) + "\">" + esc((space.name.trim()[0] || "?").toUpperCase()) + "</span>" + esc(space.name) + "</div>" + nav.join("") + "</nav>" +
       "<main>" + (whole ? "<div class=\"intro\"><h1>" + esc(space.name) + "</h1>" + (space.desc ? "<div class=\"md\">" + MD.render(space.desc, opts).html + "</div>" : "") + "</div>" : "") +
-      sections.join("") + "<div class=\"foot\">Exported from " + esc(APP_NAME) + " Docs on " + esc(fmtTime(Date.now())) + ".</div></main></div></body></html>\n";
+      sections.join("") + "<div class=\"foot\">Exported from " + esc(LOG_NAME) + " on " + esc(fmtTime(Date.now())) + ".</div></main></div></body></html>\n";
   }
 
   // ---------- importing a share file
@@ -2764,7 +2764,7 @@
         var data = null;
         try { data = JSON.parse(r.result); } catch (e) { data = null; }
         if (data && Array.isArray(data.boards)) { alert("That is a full backup of boards. Use the board menu › Import boards from JSON instead."); return; }
-        if (!data || data.kind !== SHARE_KIND || !Array.isArray(data.pages) || !data.space) { alert("That file is not a Docs share file."); return; }
+        if (!data || data.kind !== SHARE_KIND || !Array.isArray(data.pages) || !data.space) { alert("That file is not a " + LOG_NAME + " share file."); return; }
         importShareDialog(anchor, data, targetSpace);
       };
       r.readAsText(f);

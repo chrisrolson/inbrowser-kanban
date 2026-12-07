@@ -89,7 +89,7 @@ Click **Stack** to go back to your boards.
 - **Share:** the **Share** button on a page (or on a space's overview) offers:
   - **Share file** for a co-worker who also runs this app: one `.docs.json` file holding the
     page, the page and the pages inside it, or the whole space, with its pictures. Send it by
-    email or Teams. They click **Import shared docs** on the Docs home page (or in a space's `...`
+    email or Teams. They click **Import shared docs** on the Cairn Log home page (or in a space's `...`
     menu) and pick where the pages go. If they import a newer share file of the same pages later,
     they can **update** their pages (the old text stays in each page's history, and new pages
     are added) or keep a **separate copy**. Links to cards become `[[card:Title]]`, which
