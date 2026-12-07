@@ -19,6 +19,10 @@
     <span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle class="lm-bg" cx="16" cy="16" r="16"/><rect x="6" y="8" width="11" height="4" rx="2" fill="#fff"/><rect x="10.5" y="14" width="11" height="4" rx="2" fill="#fff"/><rect x="15" y="20" width="11" height="4" rx="2" fill="#fff" opacity=".75"/></svg></span>
     <span>InBrowser Kanban</span>
   </button>
+  <nav class="topnav">
+    <button id="nav-boards" class="topnav-btn" title="Boards"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v8M12 7v5M16 7v10"/></svg><span>Boards</span></button>
+    <button id="nav-docs" class="topnav-btn" title="Docs: notes and documentation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg><span>Docs</span></button>
+  </nav>
   <div class="topbar-spacer"></div>
   <span id="save-status" class="save-status"></span>
   <button id="theme-btn" class="theme-btn" title="Switch to dark mode"></button>
@@ -26,6 +30,7 @@
 <main id="app"></main>
 <div id="modal-root"></div>
 <div id="popover-root"></div>
+<script src="markdown.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

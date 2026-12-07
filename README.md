@@ -1,6 +1,7 @@
 # InBrowser Kanban (runs in your browser)
 
-A Kanban board (boards, lists and cards) that runs entirely on your own computer. It uses only Python 3's
+A Kanban board (boards, lists and cards) plus **Docs**, a notes and documentation wiki written in
+Markdown, that runs entirely on your own computer. It uses only Python 3's
 standard library: nothing to install, no internet, no licenses.
 
 ## Start it
@@ -23,8 +24,8 @@ network drive that gets backed up).
 
 - Everything saves automatically to **`kanban_data.json`** in this folder.
 - An hourly copy goes into the **`backups`** folder (the last 20 are kept).
-- Board menu (`...` at top right) > **Export all boards** downloads a backup file;
-  **Import boards** loads one back.
+- Board menu (`...` at top right) > **Export everything (backup)** downloads a backup file
+  with all boards and docs; **Import boards** loads one back.
 
 The board is only reachable from this computer (it listens on 127.0.0.1).
 
@@ -55,3 +56,35 @@ The board is only reachable from this computer (it listens on 127.0.0.1).
   or delete for good.
 - `Esc` closes windows and menus. `Ctrl+Enter` saves a description or comment.
 - Click the coloured labels on any card to show or hide their names.
+- Card descriptions understand Markdown too (**bold**, lists, `- [ ]` tasks, `[[Page title]]` links).
+
+## Docs (notes and documentation)
+
+Click **Docs** in the top bar (or the **Docs** button on any board) to switch from boards to docs.
+
+- **Spaces** group pages, for example one per team or project. Create one from **All spaces**.
+- **Pages** can sit inside other pages. The tree on the left shows them; drag a page onto the
+  middle of another page to put it inside, or onto the top/bottom edge to reorder.
+- **Edit** (or press `E`) opens the editor: Markdown on the left, live preview on the right
+  (switch to Write only or Preview only at the top). It saves as you type. The toolbar adds
+  headings, lists, task boxes, tables, code blocks, callout boxes, a table of contents and links.
+- **Pictures:** paste a screenshot straight into the editor, drag one in, or use the picture
+  button. Pictures are shrunk and saved inside your data file.
+- **Links:** `[[Page title]]` links to another page (a red link offers to create the page).
+  The card button in the toolbar links to a card; the link shows the card's list and is
+  crossed out when the card is done.
+- **Pages and cards:** **Link card** on a page, or **Docs page** on a card, connects them. A card
+  shows its pages (and a page count badge on the board); a page shows its cards.
+- **History:** every editing session keeps the previous version (the last 50). Open
+  *earlier versions* under the page title to compare a version with the current text and restore it.
+- **Search** (left-hand box or Docs home) looks through all pages and cards.
+- **Trash:** deleted pages go to the space's Trash, where you can restore them.
+- **Export:** the page `...` menu downloads a page as a `.md` file or prints it (choose
+  *Save as PDF* in the print window); the space menu downloads every page in the space.
+  **Export everything (backup)** on a board menu includes all docs.
+
+Supported Markdown: `#` headings, `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, links, bare
+web addresses, pictures, bulleted / numbered / nested lists, `- [ ]` task lists, `>` quotes,
+callouts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), tables, fenced
+code blocks, `---` dividers and `[TOC]`. The **Markdown guide** page in *Getting started* shows each one.
+Raw HTML is shown as text, never run.
