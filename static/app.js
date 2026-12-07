@@ -62,6 +62,7 @@
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>',
     book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/></svg>',
     image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+    share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
     board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v8M12 7v5M16 7v10"/></svg>'
   };
 
@@ -1957,7 +1958,8 @@
         h("h1", null, "Docs"),
         h("p", { class: "muted" }, "Notes and documentation written in Markdown, side by side with your boards."),
         searchBox("", true)),
-      h("h2", null, "Spaces"),
+      h("div", { class: "docs-row" }, h("h2", null, "Spaces"), h("div", { class: "header-spacer" }),
+        h("button", { class: "btn", title: "Open a share file a co-worker sent you", onclick: function (e) { importSharePicker(e.currentTarget, null); } }, icon("restore"), "Import shared docs")),
       h("div", { class: "space-grid" },
         spaces.map(function (s) {
           var n = livePages(s.id).length;
@@ -2057,6 +2059,7 @@
     return h("div", { class: "doc-page" },
       h("div", { class: "space-header" }, spaceBadge(space, true), nameBtn, h("div", { class: "header-spacer" }),
         h("button", { class: "btn-primary", onclick: function () { var p = newPage(space.id, null); scheduleSave(); go("#/docs/p/" + p.id + "/edit"); } }, icon("plus"), "Create page"),
+        h("button", { class: "btn", title: "Send this space to a co-worker, or save it as a web page", onclick: function (e) { sharePopover(e.currentTarget, space, null); } }, icon("share"), "Share"),
         h("button", { class: "btn icon-only", title: "Space settings", onclick: function (e) { spaceMenu(e.currentTarget, space); } }, icon("dots"))),
       desc,
       h("h2", { class: "docs-h2" }, "Pages"),
@@ -2075,7 +2078,8 @@
     show(h("div", null,
       h("button", { class: "menu-item", onclick: function () { show(colors()); } }, "Change colour"),
       h("button", { class: "menu-item", onclick: function () { closePopover(); spaceDescEditing = true; render(); } }, "Edit description"),
-      h("button", { class: "menu-item", onclick: function () { exportSpace(space); closePopover(); } }, "Download all pages (Markdown)"),
+      h("button", { class: "menu-item", onclick: function () { sharePopover(anchor, space, null); } }, "Share or export this space\u2026"),
+      h("button", { class: "menu-item", onclick: function () { closePopover(); importSharePicker(anchor, space); } }, "Import shared docs into this space\u2026"),
       h("hr"),
       h("button", { class: "menu-item danger", onclick: function () {
         space.archived = true; closePopover(); scheduleSave(); go("#/docs");
@@ -2101,6 +2105,7 @@
         page.deleted ? null : h("div", { class: "page-actions" },
           h("button", { class: "btn-primary", title: "Edit (E)", onclick: function () { go("#/docs/p/" + page.id + "/edit"); } }, icon("pencil"), "Edit"),
           h("button", { class: "btn", onclick: function (e) { linkCardToPagePopover(e.currentTarget, page); } }, icon("card"), "Link card"),
+          h("button", { class: "btn", title: "Send this page to a co-worker, or save it as a web page", onclick: function (e) { sharePopover(e.currentTarget, space, page); } }, icon("share"), "Share"),
           h("button", { class: "btn icon-only", title: "More actions", onclick: function (e) { pageMenu(e.currentTarget, space, page); } }, icon("dots")))),
       h("h1", { class: "page-title" }, page.title),
       h("div", { class: "page-meta" }, "Updated " + timeAgo(page.updated), " · Created " + fmtTime(page.created).replace(/, \d+:\d+ [AP]M$/, ""),
@@ -2152,7 +2157,7 @@
       } }, "Copy page"),
       h("button", { class: "menu-item", onclick: function () { closePopover(); go("#/docs/p/" + page.id + "/history"); } }, "Page history"),
       h("hr"),
-      h("button", { class: "menu-item", onclick: function () { closePopover(); downloadText(page.title + ".md", pageMarkdown(page)); } }, "Download as Markdown (.md)"),
+      h("button", { class: "menu-item", onclick: function () { sharePopover(anchor, space, page); } }, "Share or export\u2026"),
       h("button", { class: "menu-item", onclick: function () { closePopover(); window.print(); } }, "Print or save as PDF"),
       h("hr"),
       h("button", { class: "menu-item danger", onclick: function () { closePopover(); deletePage(page); } }, "Move to trash")));
@@ -2599,16 +2604,251 @@
     var a = h("a", { href: URL.createObjectURL(blob), download: name.replace(/[\\\/:*?"<>|]+/g, "_") });
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
-  function exportSpace(space) {
-    var parts = [];
-    function walk(pid, depth) {
-      childPages(space.id, pid).forEach(function (p) {
-        parts.push(pageMarkdown(p).replace(/^# /, new Array(Math.min(depth + 1, 6) + 1).join("#") + " "));
-        walk(p.id, depth + 1);
+
+
+  // ---------- sharing docs with another copy of the app
+  // A share file holds a page, a page with the pages inside it, or a whole space, plus their pictures.
+  // Pages keep a "shareId" so the same pages can later be updated in place instead of copied again.
+  var SHARE_KIND = "inbrowser-kanban-docs";
+  function shareKey(x) { return x.shareId || x.id; }
+  function pageByShareKey(key) { return state.pages.filter(function (p) { return !p.deleted && shareKey(p) === key; })[0] || null; }
+  function treeOrder(spaceId, parentId) {
+    var out = [];
+    (function walk(pid) { childPages(spaceId, pid).forEach(function (p) { out.push(p); walk(p.id); }); })(parentId);
+    return out;
+  }
+  function sharePages(space, page, withChildren) {
+    if (!page) return treeOrder(space.id, null);
+    return [page].concat(withChildren ? treeOrder(space.id, page.id) : []);
+  }
+  // Card links only work in this copy, so they travel as [[card:Title]] (which finds a card with that title, if any).
+  function portableBody(body, inSet) {
+    return body
+      .replace(/\[([^\]]*)\]\(#\/b\/[^)\s]+\/c\/([A-Za-z0-9]+)\)/g, function (a, t, id) {
+        var f = findCard(id); return "[[card:" + (f ? f.card.title : t).replace(/[\[\]|]/g, "") + "]]";
+      })
+      .replace(/\[([^\]]*)\]\(#\/docs\/p\/([A-Za-z0-9]+)\)/g, function (a, t, id) {
+        var p = findPage(id);
+        if (p && inSet[p.id]) return "[" + t + "](#/docs/p/" + shareKey(p) + ")";
+        return p ? "[[" + p.title + (t && t !== p.title ? "|" + t : "") + "]]" : t;
+      });
+  }
+  function buildShare(space, pages) {
+    var inSet = {}, files = {};
+    pages.forEach(function (p) { inSet[p.id] = 1; });
+    var out = pages.map(function (p) {
+      var body = portableBody(p.body, inSet);
+      body.replace(/\(attachment:([A-Za-z0-9]+)\)/g, function (a, id) { if (state.files[id]) files[id] = state.files[id]; return a; });
+      var parent = p.parentId && inSet[p.parentId] ? shareKey(findPage(p.parentId)) : null;
+      return { key: shareKey(p), parent: parent, title: p.title, body: body, created: p.created, updated: p.updated };
+    });
+    return { kind: SHARE_KIND, version: 1, exported: Date.now(),
+      whole: pages.length && !pages[0].parentId && pages.length === treeOrder(space.id, null).length,
+      space: { key: shareKey(space), name: space.name, color: space.color, desc: space.desc }, pages: out, files: files };
+  }
+  function safeName(s) { return String(s).replace(/[\\\/:*?"<>|]+/g, "_").slice(0, 80); }
+  function downloadBlob(name, text, type) {
+    var blob = new Blob([text], { type: type });
+    var a = h("a", { href: URL.createObjectURL(blob), download: safeName(name) });
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  function sharePopover(anchor, space, page) {
+    var kids = page ? descendants(page).length : 0;
+    var withKids = kids > 0;
+    var scope = null;
+    if (page && kids) {
+      var r1 = h("input", { type: "radio", name: "share-scope", checked: false });
+      var r2 = h("input", { type: "radio", name: "share-scope", checked: true });
+      r1.addEventListener("change", function () { withKids = false; });
+      r2.addEventListener("change", function () { withKids = true; });
+      scope = h("div", { class: "share-scope" },
+        h("label", null, r2, "This page and the " + kids + (kids === 1 ? " page" : " pages") + " inside it"),
+        h("label", null, r1, "Only this page"));
+    }
+    function pages() { return sharePages(space, page, withKids); }
+    var name = page ? page.title : space.name;
+    openPopover(anchor, page ? "Share page" : "Share space", h("div", null,
+      scope,
+      h("button", { class: "share-option", onclick: function () {
+        var data = buildShare(space, pages());
+        downloadBlob(name + ".docs.json", JSON.stringify(data, null, 1), "application/json");
+        closePopover(); toast("Share file downloaded. The other person uses Docs › Import shared docs.");
+      } }, icon("doc"), h("span", null, h("b", null, "Share file"), h("span", { class: "share-hint" }, "For a co-worker who also runs " + APP_NAME + ". They import it from Docs, and can import a newer copy later to update it."))),
+      h("button", { class: "share-option", onclick: function () {
+        downloadBlob(name + ".html", docsHtml(space, pages(), name), "text/html");
+        closePopover(); toast("Web page downloaded. It opens in any browser.");
+      } }, icon("book"), h("span", null, h("b", null, "Web page (.html)"), h("span", { class: "share-hint" }, "One file anyone can open in a browser and read or print. Read only."))),
+      h("button", { class: "share-option", onclick: function () {
+        if (page && !withKids) downloadText(page.title + ".md", pageMarkdown(page));
+        else exportPagesMd(space, pages(), name);
+        closePopover();
+      } }, icon("desc"), h("span", null, h("b", null, "Markdown (.md)"), h("span", { class: "share-hint" }, "Plain text with Markdown formatting, for other tools.")))));
+  }
+  function exportPagesMd(space, pages, name) {
+    var inSet = {}; pages.forEach(function (p) { inSet[p.id] = 1; });
+    function depth(p) { var d = 0, c = p; while (c.parentId && inSet[c.parentId]) { d++; c = findPage(c.parentId); } return d; }
+    var parts = pages.map(function (p) { return pageMarkdown(p).replace(/^# /, new Array(Math.min(depth(p) + 1, 6) + 1).join("#") + " "); });
+    var head = pages.length && pages[0].parentId === null && name === space.name ? "# " + space.name + "\n\n" + (space.desc ? space.desc + "\n\n" : "") : "";
+    downloadText(name + ".md", head + parts.join("\n---\n\n"));
+  }
+
+  // The Markdown styles from this app's stylesheet (light colours), for the exported web page.
+  function markdownCss() {
+    var out = [];
+    Array.prototype.forEach.call(document.styleSheets, function (sh) {
+      var rules; try { rules = sh.cssRules; } catch (e) { return; }
+      Array.prototype.forEach.call(rules || [], function (r) {
+        if (r.selectorText && (r.selectorText === ":root" || /\.md\b|\.callout/.test(r.selectorText))) out.push(r.cssText);
+      });
+    });
+    return out.join("\n");
+  }
+  function docsHtml(space, pages, title) {
+    var esc = MD.escape, inSet = {}, byTitle = {};
+    pages.forEach(function (p) { inSet[p.id] = 1; byTitle[p.title.trim().toLowerCase()] = p; });
+    function depth(p) { var d = 0, c = p; while (c.parentId && inSet[c.parentId]) { d++; c = findPage(c.parentId); } return d; }
+    var opts = {
+      readOnly: true, noCreate: true,
+      resolveWiki: function (name) {
+        var p = byTitle[name.trim().toLowerCase()];
+        return p ? { href: "#p-" + p.id, cls: "page-ref" } : null;
+      },
+      resolveImage: function (u) { var m = /^attachment:(.+)$/.exec(u); return m ? (state.files[m[1]] || "") : u; },
+      describeHref: function (href) { return /^#p-/.test(href) ? { cls: "page-ref" } : null; }
+    };
+    var nav = [], sections = [];
+    pages.forEach(function (p, k) {
+      var body = portableBody(p.body, inSet).replace(/\]\(#\/docs\/p\/([A-Za-z0-9]+)\)/g, function (a, key) {
+        var t = pages.filter(function (x) { return shareKey(x) === key; })[0]; return t ? "](#p-" + t.id + ")" : a;
+      });
+      var html = MD.render(body, opts).html.replace(/(id="|href="#|data-anchor=")h-/g, "$1p" + k + "-h-");
+      nav.push('<a href="#p-' + p.id + '" style="padding-left:' + (depth(p) * 14 + 10) + 'px">' + esc(p.title) + "</a>");
+      sections.push('<section class="page" id="p-' + p.id + '"><h1 class="title">' + esc(p.title) + '</h1><div class="meta">Last updated ' +
+        esc(fmtTime(p.updated)) + '</div><div class="md">' + html + '</div><a class="top" href="#top">Back to top</a></section>');
+    });
+    var whole = title === space.name;
+    return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+      "<title>" + esc(title) + "</title><style>\n" + markdownCss() + "\n" +
+      "*{box-sizing:border-box}body{margin:0;font:15px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:var(--text);background:var(--page)}" +
+      ".wrap{display:flex;min-height:100vh}.side{width:260px;flex:0 0 260px;background:var(--surface);border-right:1px solid var(--border);padding:20px 10px;position:sticky;top:0;height:100vh;overflow-y:auto}" +
+      ".side .space{display:flex;gap:8px;align-items:center;font-weight:700;font-size:16px;padding:0 10px 14px}.side .badge{width:24px;height:24px;border-radius:6px;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px}" +
+      ".side a{display:block;color:var(--text);text-decoration:none;padding:4px 10px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.side a:hover{background:var(--hover-strong)}" +
+      "main{flex:1;min-width:0;padding:24px 40px 80px}.page{max-width:860px;margin:0 auto 56px;padding-bottom:32px;border-bottom:1px solid var(--border)}" +
+      ".title{font-size:30px;line-height:1.2;margin:8px 0 4px}.meta{color:var(--text-faint);font-size:13px;margin-bottom:18px}.top{font-size:12px;color:var(--text-faint);display:inline-block;margin-top:16px}" +
+      ".intro{max-width:860px;margin:0 auto 32px;color:var(--text-subtle)}.intro h1{color:var(--text);margin:0 0 6px}.foot{max-width:860px;margin:0 auto;color:var(--text-faint);font-size:12px}" +
+      ".md .wiki-link.missing{color:var(--text-subtle);border:0}" +
+      "@media(max-width:800px){.wrap{display:block}.side{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--border)}main{padding:16px}}" +
+      "@media print{.side,.top{display:none}main{padding:0}.page{page-break-after:always;border:0}}\n</style></head><body id=\"top\"><div class=\"wrap\">" +
+      "<nav class=\"side\"><div class=\"space\"><span class=\"badge\" style=\"background:" + esc(space.color) + "\">" + esc((space.name.trim()[0] || "?").toUpperCase()) + "</span>" + esc(space.name) + "</div>" + nav.join("") + "</nav>" +
+      "<main>" + (whole ? "<div class=\"intro\"><h1>" + esc(space.name) + "</h1>" + (space.desc ? "<div class=\"md\">" + MD.render(space.desc, opts).html + "</div>" : "") + "</div>" : "") +
+      sections.join("") + "<div class=\"foot\">Exported from " + esc(APP_NAME) + " Docs on " + esc(fmtTime(Date.now())) + ".</div></main></div></body></html>\n";
+  }
+
+  // ---------- importing a share file
+  function importSharePicker(anchor, targetSpace) {
+    var inp = h("input", { type: "file", accept: ".json,application/json" });
+    inp.addEventListener("change", function () {
+      var f = inp.files[0]; if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        var data = null;
+        try { data = JSON.parse(r.result); } catch (e) { data = null; }
+        if (data && Array.isArray(data.boards)) { alert("That is a full backup of boards. Use the board menu › Import boards from JSON instead."); return; }
+        if (!data || data.kind !== SHARE_KIND || !Array.isArray(data.pages) || !data.space) { alert("That file is not a Docs share file."); return; }
+        importShareDialog(anchor, data, targetSpace);
+      };
+      r.readAsText(f);
+    });
+    inp.click();
+  }
+  function importShareDialog(anchor, data, targetSpace) {
+    var pages = data.pages.filter(function (p) { return p && p.key && typeof p.title === "string"; });
+    var matched = pages.filter(function (p) { return pageByShareKey(p.key); });
+    var sameSpace = state.spaces.filter(function (s) { return !s.archived && shareKey(s) === data.space.key; })[0] || null;
+    var mode = matched.length ? "update" : "new";
+    var defaultTarget = targetSpace ? targetSpace.id : sameSpace ? sameSpace.id : data.whole ? "__new" : (openSpaces()[0] ? openSpaces()[0].id : "__new");
+    var spaceSel = h("select", null,
+      h("option", { value: "__new" }, "A new space called “" + data.space.name + "”"),
+      openSpaces().map(function (s) { return h("option", { value: s.id }, s.name); }));
+    spaceSel.value = defaultTarget;
+    var targetBox = h("div", null, h("label", { class: "field-label" }, matched.length ? "Put copies in" : "Put the pages in"), spaceSel);
+    var body = h("div", null,
+      h("p", { class: "share-summary" }, h("b", null, pages.length + (pages.length === 1 ? " page" : " pages")), " from “" + data.space.name + "”" +
+        (data.exported ? ", shared " + fmtTime(data.exported) : "") + "."));
+    if (matched.length) {
+      var ru = h("input", { type: "radio", name: "imp-mode", checked: true });
+      var rc = h("input", { type: "radio", name: "imp-mode" });
+      ru.addEventListener("change", function () { mode = "update"; targetBox.style.display = "none"; });
+      rc.addEventListener("change", function () { mode = "copy"; targetBox.style.display = ""; });
+      targetBox.style.display = "none";
+      body.appendChild(h("div", { class: "share-scope" },
+        h("p", { class: "muted" }, "You already have " + matched.length + " of these pages from an earlier import."),
+        h("label", null, ru, "Update them (the old text is kept in each page’s history) and add any new pages"),
+        h("label", null, rc, "Import a separate copy")));
+    }
+    body.appendChild(targetBox);
+    body.appendChild(h("div", { class: "actions" }, h("button", { class: "btn-primary", onclick: function () {
+      var res = applyShare(data, pages, mode, spaceSel.value);
+      closePopover(); scheduleSave();
+      go(res.first ? "#/docs/p/" + res.first : "#/docs/s/" + res.spaceId);
+      toast((res.added ? res.added + " page(s) added" : "") + (res.added && res.updated ? ", " : "") + (res.updated ? res.updated + " updated" : "") +
+        (!res.added && !res.updated ? "Nothing new to import" : "") + ".");
+    } }, "Import")));
+    openPopover(anchor, "Import shared docs", body);
+  }
+  function applyShare(data, pages, mode, target) {
+    var keep = mode !== "copy";   // keep the link to the original pages so a newer share file can update them
+    // pictures: reuse the same id unless it is already used by a different picture
+    var fileMap = {};
+    Object.keys(data.files || {}).forEach(function (id) {
+      var url = data.files[id];
+      if (typeof url !== "string" || !/^data:image\//.test(url)) return;
+      var nid = state.files[id] && state.files[id] !== url ? uid() : id;
+      state.files[nid] = url; fileMap[id] = nid;
+    });
+    var space = null;
+    if (mode === "update") {
+      var first = pages.map(function (p) { return pageByShareKey(p.key); }).filter(Boolean)[0];
+      space = findSpace(first.spaceId);
+    } else if (target === "__new" || !findSpace(target)) {
+      space = newSpace(data.space.name, data.space.color || SPACE_COLORS[0]);
+      space.desc = data.space.desc || "";
+      if (keep) space.shareId = data.space.key;
+    } else space = findSpace(target);
+
+    var keyToId = {}, created = [], updated = 0, now = Date.now();
+    pages.forEach(function (sp) {
+      var local = mode === "update" ? pageByShareKey(sp.key) : null;
+      if (local) { keyToId[sp.key] = local.id; return; }
+      var parentId = sp.parent && keyToId[sp.parent] ? keyToId[sp.parent] : null;
+      var p = newPage(space.id, parentId, sp.title || "Untitled page", "");
+      p.created = sp.created || now;
+      if (keep) p.shareId = sp.key;
+      keyToId[sp.key] = p.id; created.push({ page: p, src: sp });
+    });
+    function localBody(b) {
+      return String(b || "")
+        .replace(/\(attachment:([A-Za-z0-9]+)\)/g, function (a, id) { return fileMap[id] ? "(attachment:" + fileMap[id] + ")" : a; })
+        .replace(/\]\(#\/docs\/p\/([A-Za-z0-9]+)\)/g, function (a, key) {
+          var id = keyToId[key] || (pageByShareKey(key) || {}).id; return id ? "](#/docs/p/" + id + ")" : a;
+        });
+    }
+    created.forEach(function (c) { c.page.body = localBody(c.src.body); c.page.updated = c.src.updated || now; });
+    if (mode === "update") {
+      pages.forEach(function (sp) {
+        var p = pageByShareKey(sp.key);
+        if (!p || created.some(function (c) { return c.page === p; })) return;
+        var nb = localBody(sp.body), nt = sp.title || p.title;
+        if (nb === p.body && nt === p.title) return;
+        p.history.unshift({ ts: p.updated, title: p.title, body: p.body });
+        if (p.history.length > MAX_HISTORY) p.history.length = MAX_HISTORY;
+        p.title = nt; p.body = nb; p.updated = now; updated++;
       });
     }
-    walk(null, 0);
-    downloadText(space.name + ".md", "# " + space.name + "\n\n" + (space.desc ? space.desc + "\n\n" : "") + parts.join("\n---\n\n"));
+    created.forEach(function (c) { if (c.page.parentId) setTreeOpen(c.page.parentId, true); });
+    var firstPage = pages.length ? keyToId[pages[0].key] : null;
+    return { spaceId: space.id, added: created.length, updated: updated, first: data.whole ? null : firstPage };
   }
 
   // ---------- pages on a card
