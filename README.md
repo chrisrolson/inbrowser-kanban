@@ -1,12 +1,16 @@
-# InBrowser Kanban (runs in your browser)
+# Cairn (runs in your browser)
 
-A Kanban board (boards, lists and cards) plus **Docs**, a notes and documentation wiki written in
-Markdown, that runs entirely on your own computer. It uses only Python 3's
+Cairn is two tools that run entirely on your own computer:
+
+- **Cairn Stack**: Kanban boards, lists and cards.
+- **Cairn Log**: a notes and documentation wiki written in Markdown, linked to your cards.
+
+Cairn It uses only Python 3's
 standard library: nothing to install, no internet, no licenses.
 
 ## Start it
 
-**Windows:** double-click **`Start Kanban.bat`**. A black window opens and your browser
+**Windows:** double-click **`Start Cairn.bat`**. A black window opens and your browser
 opens the board at http://127.0.0.1:8765. Keep the black window open while you work;
 close it when you're done.
 
@@ -17,19 +21,21 @@ close it when you're done.
 (or `py server.py`). Then open http://127.0.0.1:8765 in Edge or Chrome.
 
 Options: `--port 9000` to use another port, `--no-browser` to skip opening the browser,
-`--data "H:\My Kanban\boards.json"` to keep the data file somewhere else (for example a
+`--data "H:\Cairn\cairn_data.json"` to keep the data file somewhere else (for example a
 network drive that gets backed up).
 
 ## Where your data lives
 
-- Everything saves automatically to **`kanban_data.json`** in this folder.
+- Everything saves automatically to **`cairn_data.json`** in this folder.
+- Upgrading from the old InBrowser Kanban? On first start Cairn renames `kanban_data.json` to
+  `cairn_data.json` for you. Your boards, docs and settings carry over.
 - An hourly copy goes into the **`backups`** folder (the last 20 are kept).
 - Board menu (`...` at top right) > **Export everything (backup)** downloads a backup file
   with all boards and docs; **Import boards** loads one back.
 
 The board is only reachable from this computer (it listens on 127.0.0.1).
 
-## How to use it
+## Cairn Stack (boards)
 
 - **Boards:** home page shows all boards. Create, star, rename (click the title), change
   background, copy or close a board from the `...` menu.
@@ -58,9 +64,10 @@ The board is only reachable from this computer (it listens on 127.0.0.1).
 - Click the coloured labels on any card to show or hide their names.
 - Card descriptions understand Markdown too (**bold**, lists, `- [ ]` tasks, `[[Page title]]` links).
 
-## Docs (notes and documentation)
+## Cairn Log (notes and documentation)
 
-Click **Docs** in the top bar (or the **Docs** button on any board) to switch from boards to docs.
+Click **Log** in the top bar (or the **Log** button on any board) to switch from boards to docs.
+Click **Stack** to go back to your boards.
 
 - **Spaces** group pages, for example one per team or project. Create one from **All spaces**.
 - **Pages** can sit inside other pages. The tree on the left shows them; drag a page onto the
@@ -73,11 +80,11 @@ Click **Docs** in the top bar (or the **Docs** button on any board) to switch fr
 - **Links:** `[[Page title]]` links to another page (a red link offers to create the page).
   The card button in the toolbar links to a card; the link shows the card's list and is
   crossed out when the card is done.
-- **Pages and cards:** **Link card** on a page, or **Docs page** on a card, connects them. A card
+- **Pages and cards:** **Link card** on a page, or **Log page** on a card, connects them. A card
   shows its pages (and a page count badge on the board); a page shows its cards.
 - **History:** every editing session keeps the previous version (the last 50). Open
   *earlier versions* under the page title to compare a version with the current text and restore it.
-- **Search** (left-hand box or Docs home) looks through all pages and cards.
+- **Search** (left-hand box or the Cairn Log home page) looks through all pages and cards.
 - **Trash:** deleted pages go to the space's Trash, where you can restore them.
 - **Export:** the page `...` menu downloads a page as a `.md` file or prints it (choose
   *Save as PDF* in the print window); the space menu downloads every page in the space.
