@@ -56,7 +56,13 @@
     link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
     blocked: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>',
-    pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'
+    pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/></svg>',
+    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+    board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v8M12 7v5M16 7v10"/></svg>'
   };
 
   // ------------------------------------------------------------------ helpers
@@ -176,7 +182,8 @@
     var c5 = newCard("Everything saves automatically to kanban_data.json"); c5.cover = "#6cc788";
     c1.links = [{ cardId: c4.id, type: "relates" }]; c4.links = [{ cardId: c1.id, type: "relates" }];
     todo.cards = [c1, c2, c3]; doing.cards = [c4]; done.cards = [c5];
-    return { version: 1, boards: [b] };
+    var docs = starterDocs(c1, b.id);
+    return { version: 1, boards: [b], spaces: docs.spaces, pages: docs.pages, files: {} };
   }
   function normalize(data) {
     if (!data || !Array.isArray(data.boards)) return sampleData();
@@ -200,6 +207,23 @@
           delete c.parentId; c.links = Array.isArray(c.links) ? c.links : [];
         });
       });
+    });
+    // Docs (added in a later version): data saved before then gets the starter space.
+    if (!Array.isArray(data.spaces)) {
+      var starter = starterDocs(null, null);
+      data.spaces = starter.spaces; data.pages = (Array.isArray(data.pages) ? data.pages : []).concat(starter.pages);
+    }
+    data.pages = Array.isArray(data.pages) ? data.pages : [];
+    data.files = data.files && typeof data.files === "object" && !Array.isArray(data.files) ? data.files : {};
+    data.spaces.forEach(function (s) {
+      s.id = s.id || uid(); s.name = s.name || "Untitled space"; s.color = s.color || SPACE_COLORS[0];
+      s.desc = s.desc || ""; s.archived = !!s.archived; s.created = s.created || Date.now();
+    });
+    data.pages.forEach(function (p) {
+      p.id = p.id || uid(); p.title = p.title || "Untitled page"; p.body = typeof p.body === "string" ? p.body : "";
+      p.parentId = p.parentId || null; p.cardIds = Array.isArray(p.cardIds) ? p.cardIds : [];
+      p.history = Array.isArray(p.history) ? p.history : []; p.deleted = p.deleted || 0;
+      p.created = p.created || Date.now(); p.updated = p.updated || p.created;
     });
     return data;
   }
@@ -256,6 +280,7 @@
     allCards().forEach(function (x) {
       x.card.links = x.card.links.filter(function (l) { return ids[l.cardId]; });
     });
+    state.pages.forEach(function (p) { p.cardIds = p.cardIds.filter(function (id) { return ids[id]; }); });
   }
   // Give every card in the given boards a new id, keeping link references inside the set.
   function reidCards(boards, dropOutsideLinks) {
@@ -267,6 +292,7 @@
         .map(function (k) { return { cardId: map[k.cardId] || k.cardId, type: k.type }; });
       c.checklists.forEach(function (cl) { cl.id = uid(); cl.items.forEach(function (i) { i.id = uid(); }); });
     }); }); });
+    return map;
   }
 
   // ------------------------------------------------------------------ saving
@@ -314,9 +340,14 @@
   // ------------------------------------------------------------------ routing
   var route = { view: "home", boardId: null, cardId: null };
   function parseHash() {
-    var m = /^#\/b\/([^\/]+)(?:\/c\/([^\/]+))?/.exec(getHash());
-    if (m && findBoard(m[1])) { route = { view: "board", boardId: m[1], cardId: m[2] || null }; }
+    var hs = getHash(), m;
+    if ((m = /^#\/docs\/p\/([^\/?]+)(?:\/(edit|history))?/.exec(hs)) && findPage(m[1])) route = { view: "page", pageId: m[1], mode: m[2] || "" };
+    else if ((m = /^#\/docs\/s\/([^\/?]+)(\/trash)?/.exec(hs)) && findSpace(m[1])) route = { view: m[2] ? "trash" : "space", spaceId: m[1] };
+    else if ((m = /^#\/docs\/search(?:\/(.*))?$/.exec(hs))) { var q = ""; try { q = decodeURIComponent(m[1] || ""); } catch (e) { q = m[1] || ""; } route = { view: "search", q: q }; }
+    else if (/^#\/docs/.test(hs)) route = { view: "docs" };
+    else if ((m = /^#\/b\/([^\/]+)(?:\/c\/([^\/]+))?/.exec(hs)) && findBoard(m[1])) { route = { view: "board", boardId: m[1], cardId: m[2] || null }; }
     else route = { view: "home", boardId: null, cardId: null };
+    if (!(route.view === "page" && route.mode === "edit")) editSession = null;
   }
   // In the preview build (window.KANBAN_PREVIEW) the route is kept in memory instead of the address bar.
   var memHash = "";
@@ -332,10 +363,31 @@
   var openComposerListId = null;   // which list has the "add card" composer open
   var addingList = false;
 
+  var lastRouteKey = "";
   function render() {
     var app = $("#app");
     var board = route.view === "board" ? findBoard(route.boardId) : null;
-    document.title = board ? board.title + " | " + APP_NAME : "Boards | " + APP_NAME;
+    var docs = isDocsRoute();
+    document.title = board ? board.title + " | " + APP_NAME : docs ? docsTitle() : "Boards | " + APP_NAME;
+    $("#nav-boards").classList.toggle("active", !docs);
+    $("#nav-docs").classList.toggle("active", docs);
+    document.body.classList.toggle("on-docs", docs);
+    var routeKey = JSON.stringify(route);
+    if (docs) {
+      document.body.classList.remove("on-board");
+      document.body.style.background = "";
+      var same = routeKey === lastRouteKey;
+      var mainEl = $(".docs-main"), treeEl = $(".docs-side");
+      var keepMain = same && mainEl ? mainEl.scrollTop : 0, keepTree = treeEl ? treeEl.scrollTop : 0;
+      app.innerHTML = "";
+      app.appendChild(renderDocs());
+      lastRouteKey = routeKey;
+      if ($(".docs-main")) $(".docs-main").scrollTop = keepMain;
+      if ($(".docs-side")) $(".docs-side").scrollTop = keepTree;
+      renderModal();
+      return;
+    }
+    lastRouteKey = routeKey;
     if (board) {
       document.body.classList.add("on-board");
       document.body.style.background = bgCss(board);
@@ -427,7 +479,9 @@
     return board.labels.some(function (l) { return c.labels.indexOf(l.id) >= 0 && l.name && l.name.toLowerCase().indexOf(q) >= 0; });
   }
 
+  var docCounts = {};
   function renderBoard(board) {
+    docCounts = pageCountsByCard();
     var titleBtn = h("button", { class: "board-title", title: "Rename board", onclick: function () {
       var inp = h("input", { class: "board-title-input", value: board.title, maxlength: 200 });
       var done = false;
@@ -452,6 +506,7 @@
         onclick: function () { board.starred = !board.starred; commit(); } }, board.starred ? "★" : "☆"),
       h("div", { class: "header-spacer" }),
       filter,
+      h("button", { class: "hbtn", title: "Open Docs", onclick: function () { go("#/docs"); } }, icon("doc"), "Docs"),
       h("button", { class: "hbtn", title: "Archived items", onclick: function (e) { archivedPopover(e.currentTarget, board); } },
         icon("archive"), "Archive"),
       h("button", { class: "hbtn icon", title: "Board menu", onclick: function (e) { boardMenu(e.currentTarget, board); } },
@@ -548,6 +603,7 @@
       title: worst === "overdue" ? "A task is overdue" : worst === "soon" ? "A task is due soon" : "Tasks done" },
       icon("check"), doneCt + "/" + total));
 
+    if (docCounts[c.id]) badges.appendChild(h("span", { class: "badge", title: "Docs pages about this card" }, icon("doc"), String(docCounts[c.id])));
     if (c.links.length) {
       if (isBlocked(c)) badges.appendChild(h("span", { class: "badge due-overdue", title: "Blocked by another card" }, icon("blocked"), "Blocked"));
       badges.appendChild(h("span", { class: "badge", title: "Linked cards" }, icon("link"), String(c.links.length)));
@@ -650,7 +706,7 @@
         h("button", { class: "menu-item", onclick: function () { closePopover(); archivedPopover(anchor, board); } }, "Archived items"),
         h("hr"),
         h("button", { class: "menu-item", onclick: function () { exportJson(board.title, { version: 1, boards: [board] }); } }, "Export this board (JSON)"),
-        h("button", { class: "menu-item", onclick: function () { exportJson("all-boards", state); } }, "Export all boards (backup)"),
+        h("button", { class: "menu-item", onclick: function () { exportJson("all-boards", state); } }, "Export everything (backup)"),
         h("button", { class: "menu-item", onclick: function () { importJson(); } }, "Import boards from JSON…"),
         h("hr"),
         h("button", { class: "menu-item", onclick: function () {
@@ -683,14 +739,34 @@
       var r = new FileReader();
       r.onload = function () {
         try {
-          var data = normalize(JSON.parse(r.result));
+          var raw = JSON.parse(r.result), hadDocs = Array.isArray(raw.spaces);
+          var data = normalize(raw);
           var n = 0;
-          reidCards(data.boards, true);
+          var map = reidCards(data.boards, true);
           data.boards.forEach(function (b) {
             if (findBoard(b.id)) b.id = uid();  // never overwrite an existing board
             state.boards.push(b); n++;
           });
-          closePopover(); commit(); toast(n + " board(s) imported.");
+          var np = 0;
+          if (hadDocs) {
+            var sMap = {}, pMap = {};
+            data.spaces.forEach(function (s) { sMap[s.id] = uid(); });
+            data.pages.forEach(function (p) { pMap[p.id] = uid(); });
+            data.spaces.forEach(function (s) { s.id = sMap[s.id]; state.spaces.push(s); });
+            data.pages.forEach(function (p) {
+              if (!sMap[p.spaceId]) return;
+              p.id = pMap[p.id]; p.spaceId = sMap[p.spaceId]; p.parentId = p.parentId ? pMap[p.parentId] || null : null;
+              p.cardIds = p.cardIds.map(function (id) { return map[id]; }).filter(Boolean);
+              p.body = p.body.replace(/(#\/b\/)([^\/\s)]+)(\/c\/)([A-Za-z0-9]+)/g, function (a, x, bid, y, cid) {
+                if (!map[cid]) return a;
+                var f = null; data.boards.forEach(function (b) { b.lists.forEach(function (l) { l.cards.forEach(function (c) { if (c.id === map[cid]) f = b; }); }); });
+                return f ? x + f.id + y + map[cid] : a;
+              });
+              state.pages.push(p); np++;
+            });
+            Object.keys(data.files).forEach(function (k) { state.files[k] = data.files[k]; });
+          }
+          closePopover(); commit(); toast(n + " board(s)" + (hadDocs ? " and " + np + " page(s)" : "") + " imported.");
         } catch (e) { alert("That file is not a valid " + APP_NAME + " export."); }
       };
       r.readAsText(f);
@@ -1027,7 +1103,7 @@
         card.desc && !descEditing ? h("button", { class: "btn", onclick: function () { descEditing = true; refreshModalOnly(); } }, "Edit") : null));
     var descBody = h("div", { class: "section-body" });
     if (descEditing) {
-      var dta = h("textarea", { class: "desc-edit", placeholder: "Add a more detailed description…" });
+      var dta = h("textarea", { class: "desc-edit", placeholder: "Add a more detailed description… (Markdown works: **bold**, - lists, [[Page title]])" });
       dta.value = card.desc;
       var saveDesc = function () { card.desc = dta.value.replace(/\s+$/, ""); descEditing = false; refreshModal(); };
       dta.addEventListener("keydown", function (e) {
@@ -1042,7 +1118,8 @@
       setTimeout(function () { dta.focus(); dta.setSelectionRange(dta.value.length, dta.value.length); }, 0);
     } else if (card.desc) {
       descBody.appendChild(h("div", { class: "desc-view", title: "Click to edit", onclick: function (e) {
-        if (e.target.tagName === "A") return; descEditing = true; refreshModalOnly(); } }, linkify(card.desc)));
+        if (e.target.closest("a, input")) return; descEditing = true; refreshModalOnly(); } },
+        mdView(card.desc, null, function (idx, checked) { card.desc = MD.toggleTask(card.desc, idx, checked); refreshModal(); })));
     } else {
       descBody.appendChild(h("div", { class: "desc-empty", onclick: function () { descEditing = true; refreshModalOnly(); } },
         "Add a more detailed description…"));
@@ -1056,6 +1133,10 @@
     // linked cards
     var linkSec = buildLinks(card);
     if (linkSec) main.appendChild(linkSec);
+
+    // docs pages about this card
+    var docSec = buildCardDocs(card);
+    if (docSec) main.appendChild(docSec);
 
     // activity / comments
     var cta = h("textarea", { class: "text-input", rows: 1, placeholder: "Write a comment…" });
@@ -1098,6 +1179,7 @@
     side.appendChild(sbtn("clock", "Dates", function (e) { datesPopover(e.currentTarget, card); }));
     side.appendChild(sbtn("cover", "Cover", function (e) { coverPopover(e.currentTarget, card); }));
     side.appendChild(sbtn("link", "Link card", function (e) { linkPopover(e.currentTarget, card); }));
+    side.appendChild(sbtn("doc", "Docs page", function (e) { cardDocsPopover(e.currentTarget, card); }));
     side.appendChild(h("h4", null, "Actions"));
     side.appendChild(sbtn("move", "Move", function (e) { movePopover(e.currentTarget, board, list, card); }));
     side.appendChild(sbtn("copy", "Copy", function (e) { copyPopover(e.currentTarget, board, list, card); }));
@@ -1184,17 +1266,6 @@
       h("label", { class: "field-label" }, "Card"),
       cardPicker({ selfId: card.id,
         onPick: function (x) { addLink(card, x.card, typeSel.value); closePopover(); refreshModal(); } })));
-  }
-
-  function linkify(text) {
-    var out = [], re = /(https?:\/\/[^\s<>"']+)/g, last = 0, m;
-    while ((m = re.exec(text))) {
-      if (m.index > last) out.push(text.slice(last, m.index));
-      out.push(h("a", { href: m[1], target: "_blank", rel: "noopener noreferrer" }, m[1]));
-      last = m.index + m[1].length;
-    }
-    if (last < text.length) out.push(text.slice(last));
-    return out;
   }
 
   var hideChecked = {};
@@ -1556,6 +1627,1072 @@
     return wrap;
   }
 
+  // ================================================================== DOCS (spaces and pages)
+  var MD = window.InBrowserMarkdown;
+  var SPACE_COLORS = ["#0e7c74", "#3d5a80", "#b5651d", "#2e7d4f", "#a23b3b", "#6b4f9e", "#c0567f", "#2f8fae", "#5f6b69"];
+  var MAX_HISTORY = 50;
+  var TREE_KEY = "inbrowser-kanban-tree";
+
+  function findSpace(id) { return (state.spaces || []).filter(function (s) { return s.id === id; })[0] || null; }
+  function findPage(id) { return (state.pages || []).filter(function (p) { return p.id === id; })[0] || null; }
+  function openSpaces() { return state.spaces.filter(function (s) { return !s.archived; }); }
+  function livePages(spaceId) { return state.pages.filter(function (p) { return !p.deleted && (!spaceId || p.spaceId === spaceId); }); }
+  function childPages(spaceId, parentId) {
+    return state.pages.filter(function (p) { return !p.deleted && p.spaceId === spaceId && (p.parentId || null) === (parentId || null); });
+  }
+  function ancestors(p) {
+    var out = [], seen = {}, cur = p.parentId ? findPage(p.parentId) : null;
+    while (cur && !seen[cur.id]) { seen[cur.id] = 1; out.unshift(cur); cur = cur.parentId ? findPage(cur.parentId) : null; }
+    return out;
+  }
+  function descendants(p, includeDeleted) {
+    var out = [], stack = [p.id], seen = {};
+    while (stack.length) {
+      var id = stack.pop(); if (seen[id]) continue; seen[id] = 1;
+      state.pages.forEach(function (c) { if (c.parentId === id && (includeDeleted || !c.deleted)) { out.push(c); stack.push(c.id); } });
+    }
+    return out;
+  }
+  function pageByTitle(title, spaceId) {
+    var t = title.trim().toLowerCase();
+    var hits = livePages().filter(function (p) { return p.title.trim().toLowerCase() === t; });
+    return hits.filter(function (p) { return p.spaceId === spaceId; })[0] || hits[0] || null;
+  }
+  function newPage(spaceId, parentId, title, body) {
+    var now = Date.now();
+    var p = { id: uid(), spaceId: spaceId, parentId: parentId || null, title: title || "Untitled page", body: body || "",
+      created: now, updated: now, cardIds: [], history: [], deleted: 0 };
+    state.pages.push(p);
+    return p;
+  }
+  function newSpace(name, color) {
+    var s = { id: uid(), name: name, color: color || SPACE_COLORS[0], desc: "", created: Date.now(), archived: false };
+    state.spaces.push(s);
+    return s;
+  }
+  function timeAgo(ts) {
+    var s = Math.round((Date.now() - ts) / 1000);
+    if (s < 45) return "just now";
+    if (s < 90) return "1 minute ago";
+    if (s < 3600) return Math.round(s / 60) + " minutes ago";
+    if (s < 5400) return "1 hour ago";
+    if (s < 86400) return Math.round(s / 3600) + " hours ago";
+    if (s < 172800) return "yesterday";
+    if (s < 7 * 86400) return Math.round(s / 86400) + " days ago";
+    return fmtTime(ts).replace(/, \d+:\d+ [AP]M$/, "");
+  }
+  function spaceBadge(s, big) {
+    return h("span", { class: "space-badge" + (big ? " big" : ""), style: { background: s.color } }, (s.name.trim()[0] || "?").toUpperCase());
+  }
+  // Pages linked to a card: chosen with "Link card", or mentioning the card in their text.
+  function pagesForCard(cardId) {
+    var needle = "/c/" + cardId;
+    return livePages().filter(function (p) { return p.cardIds.indexOf(cardId) >= 0 || p.body.indexOf(needle) >= 0; });
+  }
+  function pageCountsByCard() {
+    var map = {};
+    livePages().forEach(function (p) {
+      var ids = {};
+      p.cardIds.forEach(function (id) { ids[id] = 1; });
+      var re = /#\/b\/[^\/\s)]+\/c\/([A-Za-z0-9]+)/g, m;
+      while ((m = re.exec(p.body))) ids[m[1]] = 1;
+      Object.keys(ids).forEach(function (id) { map[id] = (map[id] || 0) + 1; });
+    });
+    return map;
+  }
+  function cardHref(f) { return "#/b/" + f.board.id + "/c/" + f.card.id; }
+
+  // ---------- markdown helpers shared by pages and card descriptions
+  function mdOptions(page, readOnly) {
+    return {
+      readOnly: !!readOnly,
+      resolveWiki: function (name) {
+        var cm = /^card:\s*(.+)$/i.exec(name);
+        if (!cm) {
+          var p = pageByTitle(name, page && page.spaceId);
+          if (p) return { href: "#/docs/p/" + p.id, cls: "page-ref", title: p.title };
+        }
+        var q = (cm ? cm[1] : name).trim().toLowerCase();
+        var f = allCards().filter(function (x) { return !x.board.archived && x.card.title.trim().toLowerCase() === q; })[0];
+        if (f) return { href: cardHref(f), cls: "card-ref" + (isCardDone(f) ? " done" : ""), title: "Card on " + f.board.title, suffix: f.list.title };
+        return null;
+      },
+      resolveImage: function (u) { var m = /^attachment:(.+)$/.exec(u); return m ? (state.files[m[1]] || "") : u; },
+      describeHref: function (href) {
+        var m = /^#\/b\/[^\/]+\/c\/([^\/]+)$/.exec(href);
+        if (m) {
+          var f = findCard(m[1]);
+          return f ? { cls: "card-ref" + (isCardDone(f) ? " done" : "") + (f.card.archived ? " archived" : ""), suffix: f.card.archived ? "archived" : f.list.title }
+            : { cls: "card-ref missing", suffix: "deleted" };
+        }
+        m = /^#\/docs\/p\/([^\/]+)$/.exec(href);
+        if (m) { var pg = findPage(m[1]); return { cls: "page-ref" + (pg && !pg.deleted ? "" : " missing") }; }
+        return null;
+      }
+    };
+  }
+  // Rendered markdown as an element. onTask(index, checked) is called when a task box is ticked.
+  function mdView(src, page, onTask, cls) {
+    var el = h("div", { class: "md" + (cls ? " " + cls : "") });
+    el.innerHTML = MD.render(src, mdOptions(page, !onTask)).html;  // safe: the renderer escapes all text
+    wireMd(el, page, onTask);
+    return el;
+  }
+  function wireMd(el, page, onTask) {
+    el.addEventListener("click", function (e) {
+      var a = e.target.closest("a");
+      if (!a || !el.contains(a)) return;
+      if (a.hasAttribute("data-create")) {
+        e.preventDefault(); e.stopPropagation();
+        var sp = page ? findSpace(page.spaceId) : openSpaces()[0];
+        if (!sp) sp = newSpace("Notes", SPACE_COLORS[0]);
+        var np = newPage(sp.id, page ? page.parentId : null, a.getAttribute("data-create"), "");
+        scheduleSave(); go("#/docs/p/" + np.id + "/edit");
+        return;
+      }
+      if (a.hasAttribute("data-anchor")) {
+        e.preventDefault(); e.stopPropagation();
+        var t = el.querySelector("#" + a.getAttribute("data-anchor")); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      var href = a.getAttribute("href") || "";
+      if (href.indexOf("#/") === 0) { e.preventDefault(); e.stopPropagation(); go(href); }
+      else if (href[0] === "#" ) { e.preventDefault(); var t2 = el.querySelector(href); if (t2) t2.scrollIntoView({ behavior: "smooth" }); }
+    });
+    el.addEventListener("change", function (e) {
+      if (e.target.classList.contains("task-check") && onTask) onTask(+e.target.getAttribute("data-task"), e.target.checked);
+    });
+  }
+
+  // ---------- tree open/closed state (kept in this browser)
+  var treeOpen = {};
+  try { treeOpen = JSON.parse(localStorage.getItem(TREE_KEY) || "{}") || {}; } catch (e) { treeOpen = {}; }
+  function setTreeOpen(id, open) {
+    if (open) treeOpen[id] = 1; else delete treeOpen[id];
+    try { localStorage.setItem(TREE_KEY, JSON.stringify(treeOpen)); } catch (e) {}
+  }
+
+  // ---------- editing session (used for page history)
+  var editSession = null;
+  function beginEdit(page) {
+    if (editSession && editSession.pageId === page.id) return;
+    editSession = { pageId: page.id, snap: { ts: page.updated, title: page.title, body: page.body }, pushed: false };
+  }
+  function noteChange(page) {
+    if (editSession && editSession.pageId === page.id && !editSession.pushed) {
+      var s = editSession.snap;
+      if (s.body || s.title !== "Untitled page") {
+        page.history.unshift({ ts: s.ts, title: s.title, body: s.body });
+        if (page.history.length > MAX_HISTORY) page.history.length = MAX_HISTORY;
+      }
+      editSession.pushed = true;
+    }
+    page.updated = Date.now();
+  }
+
+  // ---------- docs rendering entry point
+  function isDocsRoute() { return /^(docs|space|page|search|trash)$/.test(route.view); }
+  function docsTitle() {
+    if (route.view === "page") { var p = findPage(route.pageId); return (p ? p.title : "Docs") + " | Docs"; }
+    if (route.view === "space" || route.view === "trash") { var s = findSpace(route.spaceId); return (s ? s.name : "Docs") + " | Docs"; }
+    return "Docs | " + APP_NAME;
+  }
+  function renderDocs() {
+    if (route.view === "docs") return docsHome();
+    if (route.view === "search") return docsShell(null, searchView(route.q || ""));
+    var page = null, space = null;
+    if (route.view === "page") { page = findPage(route.pageId); space = page && findSpace(page.spaceId); }
+    else space = findSpace(route.spaceId);
+    if (!space) return docsHome();
+    if (page && route.mode === "edit") return pageEditor(space, page);
+    var content;
+    if (page && route.mode === "history") content = historyView(space, page);
+    else if (page && page.deleted) content = h("div", { class: "doc-page" }, h("div", { class: "deleted-banner" }, icon("trash"),
+      "This page is in the trash. ", h("a", { onclick: function () { restorePage(page); } }, "Restore it")), pageView(space, page));
+    else if (page) content = pageView(space, page);
+    else if (route.view === "trash") content = trashView(space);
+    else content = spaceOverview(space);
+    return docsShell(space, content);
+  }
+
+  function docsShell(space, content) {
+    return h("div", { class: "docs" }, docsSidebar(space), h("div", { class: "docs-main" }, content));
+  }
+
+  function searchBox(value, big) {
+    var inp = h("input", { class: "text-input docs-search" + (big ? " big" : ""), type: "search", placeholder: "Search pages and cards…", value: value || "" });
+    inp.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { var v = inp.value.trim(); go("#/docs/search/" + encodeURIComponent(v)); }
+    });
+    return h("div", { class: "search-wrap" }, icon("search"), inp);
+  }
+
+  // ---------- sidebar with the page tree
+  function docsSidebar(space) {
+    var side = h("aside", { class: "docs-side" });
+    var current = route.view === "page" ? findPage(route.pageId) : null;
+    side.appendChild(h("button", { class: "side-link" + (route.view === "docs" ? " active" : ""), onclick: function () { go("#/docs"); } },
+      icon("book"), "All spaces"));
+    side.appendChild(searchBox(route.view === "search" ? route.q : ""));
+    if (!space) {
+      side.appendChild(h("div", { class: "side-head" }, "Spaces"));
+      openSpaces().forEach(function (s) {
+        side.appendChild(h("button", { class: "side-link", onclick: function () { go("#/docs/s/" + s.id); } }, spaceBadge(s), h("span", { class: "side-text" }, s.name)));
+      });
+      return side;
+    }
+    side.appendChild(h("button", { class: "space-switch", title: "Switch space", onclick: function (e) { spaceSwitcher(e.currentTarget); } },
+      spaceBadge(space), h("span", { class: "side-text" }, space.name), h("span", { class: "chev" }, "▾")));
+    side.appendChild(h("button", { class: "side-link" + (route.view === "space" ? " active" : ""), onclick: function () { go("#/docs/s/" + space.id); } },
+      icon("home"), "Overview"));
+    var head = h("div", { class: "side-head tree-root" }, h("span", null, "Pages"),
+      h("button", { class: "icon-btn small", title: "Create a page", onclick: function () {
+        var p = newPage(space.id, null); scheduleSave(); go("#/docs/p/" + p.id + "/edit");
+      } }, icon("plus")));
+    head.dataset.dropRoot = "1";
+    side.appendChild(head);
+    if (current) ancestors(current).forEach(function (a) { treeOpen[a.id] = 1; });
+    var tree = h("div", { class: "docs-tree" });
+    function branch(parentId, depth) {
+      var wrap = h("div", { class: "tree-branch" });
+      childPages(space.id, parentId).forEach(function (p) {
+        var kids = childPages(space.id, p.id);
+        var open = !!treeOpen[p.id];
+        var row = h("div", { class: "tree-row" + (current && current.id === p.id ? " active" : ""), "data-page-id": p.id,
+          style: { paddingLeft: (depth * 14 + 4) + "px" } },
+          kids.length ? h("button", { class: "tree-toggle" + (open ? " open" : ""), title: open ? "Collapse" : "Expand",
+            onclick: function (e) { e.stopPropagation(); setTreeOpen(p.id, !open); render(); } }, "▸") : h("span", { class: "tree-toggle none" }),
+          h("span", { class: "tree-title" }, p.title || "Untitled page"),
+          h("button", { class: "icon-btn small tree-add", title: "Add a page inside this one", onclick: function (e) {
+            e.stopPropagation(); setTreeOpen(p.id, true);
+            var np = newPage(space.id, p.id); scheduleSave(); go("#/docs/p/" + np.id + "/edit");
+          } }, icon("plus")));
+        row.addEventListener("pointerdown", function (e) { startTreeDrag(e, p, row); });
+        wrap.appendChild(row);
+        if (kids.length && open) wrap.appendChild(branch(p.id, depth + 1));
+      });
+      return wrap;
+    }
+    tree.appendChild(branch(null, 0));
+    if (!childPages(space.id, null).length) tree.appendChild(h("div", { class: "tree-empty" }, "No pages yet."));
+    side.appendChild(tree);
+    side.appendChild(h("button", { class: "side-btn-new", onclick: function () {
+      var p = newPage(space.id, null); scheduleSave(); go("#/docs/p/" + p.id + "/edit");
+    } }, icon("plus"), "Create page"));
+    var trashed = state.pages.filter(function (p) { return p.deleted && p.spaceId === space.id; }).length;
+    side.appendChild(h("button", { class: "side-link trash-link" + (route.view === "trash" ? " active" : ""), onclick: function () { go("#/docs/s/" + space.id + "/trash"); } },
+      icon("trash"), "Trash" + (trashed ? " (" + trashed + ")" : "")));
+    return side;
+  }
+
+  function spaceSwitcher(anchor) {
+    openPopover(anchor, "Spaces", h("div", null,
+      openSpaces().map(function (s) {
+        return h("button", { class: "menu-item space-item", onclick: function () { closePopover(); go("#/docs/s/" + s.id); } }, spaceBadge(s), s.name);
+      }),
+      h("hr"),
+      h("button", { class: "menu-item", onclick: function () { closePopover(); createSpacePopover(anchor); } }, "Create space…"),
+      h("button", { class: "menu-item", onclick: function () { closePopover(); go("#/docs"); } }, "All spaces")));
+  }
+
+  // Drag pages in the tree: drop on the top or bottom edge of a row to put it before or after,
+  // on the middle of a row to put it inside that page, or on the "Pages" heading to move it to the top level.
+  function startTreeDrag(e, page, row) {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    var sx = e.clientX, sy = e.clientY, started = false, ghost = null, target = null;
+    var banned = {}; banned[page.id] = 1; descendants(page, true).forEach(function (d) { banned[d.id] = 1; });
+    function clear() { $all(".drop-before, .drop-after, .drop-inside").forEach(function (x) { x.classList.remove("drop-before", "drop-after", "drop-inside"); }); }
+    function move(ev) {
+      if (!started) {
+        if (Math.abs(ev.clientX - sx) < DRAG_THRESHOLD && Math.abs(ev.clientY - sy) < DRAG_THRESHOLD) return;
+        started = true;
+        ghost = h("div", { class: "tree-ghost" }, page.title);
+        document.body.appendChild(ghost); document.body.classList.add("dragging");
+        row.classList.add("is-dragging");
+      }
+      ghost.style.left = (ev.clientX + 12) + "px"; ghost.style.top = (ev.clientY + 6) + "px";
+      clear(); target = null;
+      var el = document.elementFromPoint(ev.clientX, ev.clientY);
+      var r = el && el.closest(".tree-row, .tree-root");
+      if (!r) return;
+      if (r.dataset.dropRoot) { r.classList.add("drop-inside"); target = { kind: "root" }; return; }
+      var id = r.dataset.pageId; if (banned[id]) return;
+      var b = r.getBoundingClientRect(), y = ev.clientY - b.top;
+      var kind = y < b.height * 0.28 ? "before" : y > b.height * 0.72 ? "after" : "inside";
+      r.classList.add("drop-" + kind); target = { kind: kind, id: id };
+    }
+    function up(ev) {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (!started) { if (ev.type === "pointerup") go("#/docs/p/" + page.id); return; }
+      ghost.remove(); document.body.classList.remove("dragging"); clear();
+      if (ev.type === "pointercancel" || !target) { render(); return; }
+      movePageTo(page, target);
+      commit();
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+  function movePageTo(page, target) {
+    var arr = state.pages;
+    arr.splice(arr.indexOf(page), 1);
+    if (target.kind === "root") { page.parentId = null; arr.push(page); return; }
+    var t = findPage(target.id);
+    if (target.kind === "inside") { page.parentId = t.id; setTreeOpen(t.id, true); arr.push(page); return; }
+    page.parentId = t.parentId || null;
+    var idx = arr.indexOf(t);
+    arr.splice(target.kind === "before" ? idx : idx + 1, 0, page);
+  }
+
+  // ---------- docs home
+  function docsHome() {
+    var spaces = openSpaces();
+    var recent = livePages().filter(function (p) { var s = findSpace(p.spaceId); return s && !s.archived; })
+      .sort(function (a, b) { return b.updated - a.updated; }).slice(0, 10);
+    var archived = state.spaces.filter(function (s) { return s.archived; });
+    return h("div", { class: "docs-home" }, h("div", { class: "home-inner" },
+      h("div", { class: "docs-hero" },
+        h("h1", null, "Docs"),
+        h("p", { class: "muted" }, "Notes and documentation written in Markdown, side by side with your boards."),
+        searchBox("", true)),
+      h("h2", null, "Spaces"),
+      h("div", { class: "space-grid" },
+        spaces.map(function (s) {
+          var n = livePages(s.id).length;
+          return h("button", { class: "space-tile", onclick: function () { go("#/docs/s/" + s.id); } },
+            h("span", { class: "space-tile-band", style: { background: s.color } }, spaceBadge(s, true)),
+            h("span", { class: "space-tile-name" }, s.name),
+            h("span", { class: "space-tile-meta" }, n + (n === 1 ? " page" : " pages")));
+        }),
+        h("button", { class: "space-tile new", onclick: function (e) { createSpacePopover(e.currentTarget); } }, icon("plus"), "Create space")),
+      recent.length ? [h("h2", null, "Recently updated"), h("div", { class: "page-list" }, recent.map(pageListItem))] : null,
+      archived.length ? h("div", { style: { marginTop: "24px" } }, h("button", { class: "btn", onclick: function (e) { archivedSpacesPopover(e.currentTarget); } },
+        "View archived spaces (" + archived.length + ")")) : null));
+  }
+  function pageListItem(p) {
+    var s = findSpace(p.spaceId);
+    var snippet = MD.plainText(p.body).slice(0, 160);
+    return h("button", { class: "page-item", onclick: function () { go("#/docs/p/" + p.id); } },
+      icon("doc"),
+      h("span", { class: "page-item-main" },
+        h("span", { class: "page-item-title" }, p.title),
+        snippet ? h("span", { class: "page-item-snippet" }, snippet) : null),
+      h("span", { class: "page-item-meta" }, (s ? s.name + " · " : "") + timeAgo(p.updated)));
+  }
+  function createSpacePopover(anchor) {
+    var color = SPACE_COLORS[state.spaces.length % SPACE_COLORS.length];
+    var input = h("input", { class: "text-input", placeholder: "e.g. Team handbook", maxlength: 120 });
+    var grid = h("div", { class: "color-grid" });
+    function drawColors() {
+      grid.innerHTML = "";
+      SPACE_COLORS.forEach(function (c) { grid.appendChild(h("button", { class: c === color ? "sel" : "", style: { background: c }, onclick: function () { color = c; drawColors(); } })); });
+    }
+    drawColors();
+    var create = h("button", { class: "btn-primary", disabled: true, onclick: submit }, "Create space");
+    input.addEventListener("input", function () { create.disabled = !input.value.trim(); });
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
+    function submit() {
+      var v = input.value.trim(); if (!v) return;
+      var s = newSpace(v, color); closePopover(); scheduleSave(); go("#/docs/s/" + s.id);
+    }
+    openPopover(anchor, "Create space", h("div", null,
+      h("label", { class: "field-label", style: { marginTop: 0 } }, "Space name *"), input,
+      h("label", { class: "field-label" }, "Colour"), grid,
+      h("div", { class: "actions" }, create)));
+    input.focus();
+  }
+  function archivedSpacesPopover(anchor) {
+    var wrap = h("div");
+    function draw() {
+      wrap.innerHTML = "";
+      var list = state.spaces.filter(function (s) { return s.archived; });
+      if (!list.length) { wrap.appendChild(h("p", { class: "muted" }, "No archived spaces.")); return; }
+      list.forEach(function (s) {
+        wrap.appendChild(h("div", { class: "arch-item" }, h("div", { class: "arch-title" }, s.name),
+          h("div", { class: "arch-actions" },
+            h("button", { onclick: function () { s.archived = false; commit(); draw(); } }, "Reopen"),
+            h("button", { class: "danger", onclick: function () {
+              if (!confirm("Permanently delete the space “" + s.name + "” and all its pages? This cannot be undone.")) return;
+              state.spaces.splice(state.spaces.indexOf(s), 1);
+              state.pages = state.pages.filter(function (p) { return p.spaceId !== s.id; });
+              purgeFiles(); commit(); draw();
+            } }, "Delete"))));
+      });
+    }
+    draw();
+    openPopover(anchor, "Archived spaces", wrap);
+  }
+
+  // ---------- space overview
+  var spaceDescEditing = false;
+  function spaceOverview(space) {
+    var top = childPages(space.id, null);
+    var recent = livePages(space.id).sort(function (a, b) { return b.updated - a.updated; }).slice(0, 8);
+    var nameBtn = h("button", { class: "space-name", title: "Rename space", onclick: function () {
+      var inp = h("input", { class: "space-name-input", value: space.name, maxlength: 120 });
+      var done = false;
+      function fin(save) { if (done) return; done = true; var v = inp.value.trim(); if (save && v && v !== space.name) { space.name = v; commit(); } else render(); }
+      inp.addEventListener("blur", function () { fin(true); });
+      inp.addEventListener("keydown", function (e) { if (e.key === "Enter") fin(true); if (e.key === "Escape") fin(false); });
+      nameBtn.replaceWith(inp); inp.focus(); inp.select();
+    } }, space.name);
+    var desc;
+    if (spaceDescEditing) {
+      var ta = h("textarea", { class: "text-input", rows: 5, placeholder: "What is this space for? Markdown works here." });
+      ta.value = space.desc; autosize(ta);
+      var save = function () { space.desc = ta.value.trim(); spaceDescEditing = false; commit(); };
+      ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save(); if (e.key === "Escape") { spaceDescEditing = false; render(); } });
+      desc = h("div", { class: "space-desc" }, ta, h("div", { class: "composer-actions" },
+        h("button", { class: "btn-primary", onclick: save }, "Save"),
+        h("button", { class: "btn subtle", onclick: function () { spaceDescEditing = false; render(); } }, "Cancel")));
+      setTimeout(function () { ta.focus(); }, 0);
+    } else if (space.desc) {
+      desc = h("div", { class: "space-desc", title: "Click to edit", onclick: function (e) { if (e.target.closest("a")) return; spaceDescEditing = true; render(); } },
+        mdView(space.desc, null, null));
+    } else {
+      desc = h("div", { class: "space-desc empty", onclick: function () { spaceDescEditing = true; render(); } }, "Add a short description of this space…");
+    }
+    return h("div", { class: "doc-page" },
+      h("div", { class: "space-header" }, spaceBadge(space, true), nameBtn, h("div", { class: "header-spacer" }),
+        h("button", { class: "btn-primary", onclick: function () { var p = newPage(space.id, null); scheduleSave(); go("#/docs/p/" + p.id + "/edit"); } }, icon("plus"), "Create page"),
+        h("button", { class: "btn icon-only", title: "Space settings", onclick: function (e) { spaceMenu(e.currentTarget, space); } }, icon("dots"))),
+      desc,
+      h("h2", { class: "docs-h2" }, "Pages"),
+      top.length ? h("div", { class: "page-list" }, top.map(pageListItem))
+        : h("p", { class: "muted" }, "This space has no pages yet. Use “Create page” to write the first one."),
+      recent.length ? [h("h2", { class: "docs-h2" }, "Recently updated"), h("div", { class: "page-list compact" }, recent.map(pageListItem))] : null);
+  }
+  function spaceMenu(anchor, space) {
+    var body = h("div");
+    function show(el) { body.innerHTML = ""; body.appendChild(el); }
+    function colors() {
+      return h("div", { class: "color-grid" }, SPACE_COLORS.map(function (c) {
+        return h("button", { class: c === space.color ? "sel" : "", style: { background: c }, onclick: function () { space.color = c; closePopover(); commit(); } });
+      }));
+    }
+    show(h("div", null,
+      h("button", { class: "menu-item", onclick: function () { show(colors()); } }, "Change colour"),
+      h("button", { class: "menu-item", onclick: function () { closePopover(); spaceDescEditing = true; render(); } }, "Edit description"),
+      h("button", { class: "menu-item", onclick: function () { exportSpace(space); closePopover(); } }, "Download all pages (Markdown)"),
+      h("hr"),
+      h("button", { class: "menu-item danger", onclick: function () {
+        space.archived = true; closePopover(); scheduleSave(); go("#/docs");
+        toast("Space archived.", function () { space.archived = false; commit(); });
+      } }, "Archive space")));
+    openPopover(anchor, "Space", body);
+  }
+
+  // ---------- page view
+  function pageView(space, page) {
+    var crumbs = h("div", { class: "crumbs" },
+      h("a", { onclick: function () { go("#/docs/s/" + space.id); } }, space.name),
+      ancestors(page).map(function (a) { return [h("span", { class: "sep" }, "/"), h("a", { onclick: function () { go("#/docs/p/" + a.id); } }, a.title)]; }));
+    var linked = linkedCardsSection(page);
+    var kids = childPages(space.id, page.id);
+    var body = page.body.trim() ? mdView(page.body, page, page.deleted ? null : function (idx, checked) {
+      page.body = MD.toggleTask(page.body, idx, checked); page.updated = Date.now(); commit();
+    }, "page-body") : h("div", { class: "page-empty", onclick: function () { go("#/docs/p/" + page.id + "/edit"); } }, "This page is empty. Click here or press E to start writing.");
+    if (page.body.trim()) body.addEventListener("dblclick", function (e) { if (!e.target.closest("a, input")) go("#/docs/p/" + page.id + "/edit"); });
+    var versions = page.history.length;
+    return h("div", { class: "doc-page" },
+      h("div", { class: "page-top" }, crumbs, h("div", { class: "header-spacer" }),
+        page.deleted ? null : h("div", { class: "page-actions" },
+          h("button", { class: "btn-primary", title: "Edit (E)", onclick: function () { go("#/docs/p/" + page.id + "/edit"); } }, icon("pencil"), "Edit"),
+          h("button", { class: "btn", onclick: function (e) { linkCardToPagePopover(e.currentTarget, page); } }, icon("card"), "Link card"),
+          h("button", { class: "btn icon-only", title: "More actions", onclick: function (e) { pageMenu(e.currentTarget, space, page); } }, icon("dots")))),
+      h("h1", { class: "page-title" }, page.title),
+      h("div", { class: "page-meta" }, "Updated " + timeAgo(page.updated), " · Created " + fmtTime(page.created).replace(/, \d+:\d+ [AP]M$/, ""),
+        versions ? [" · ", h("a", { onclick: function () { go("#/docs/p/" + page.id + "/history"); } }, versions + (versions === 1 ? " earlier version" : " earlier versions"))] : null),
+      linked,
+      body,
+      kids.length ? h("div", { class: "child-pages" }, h("h3", null, "Pages inside this page"), h("div", { class: "page-list compact" }, kids.map(pageListItem))) : null);
+  }
+
+  function linkedCardsSection(page) {
+    var rows = [];
+    var mentioned = {};
+    var re = /#\/b\/[^\/\s)]+\/c\/([A-Za-z0-9]+)/g, m;
+    while ((m = re.exec(page.body))) mentioned[m[1]] = 1;
+    var ids = page.cardIds.slice();
+    Object.keys(mentioned).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+    ids.forEach(function (id) {
+      var f = findCard(id); if (!f) return;
+      var done = isCardDone(f), explicit = page.cardIds.indexOf(id) >= 0;
+      rows.push(h("div", { class: "rel-row" + (done ? " done" : "") },
+        h("span", { class: "rel-status" + (done ? " on" : ""), title: done ? "Done" : "Not done" }, done ? "✓" : ""),
+        h("a", { class: "rel-title", onclick: function () { go(cardHref(f)); } }, f.card.title),
+        h("span", { class: "rel-where" }, f.board.title + " › " + f.list.title + (f.card.archived ? " (archived)" : "")),
+        explicit && !page.deleted ? h("button", { class: "icon-btn", title: "Unlink card", onclick: function () {
+          page.cardIds.splice(page.cardIds.indexOf(id), 1); commit();
+        } }, icon("close")) : h("span", { class: "rel-note", title: "Mentioned in the page text" }, "mentioned")));
+    });
+    if (!rows.length) return null;
+    return h("div", { class: "linked-cards" }, h("div", { class: "linked-head" }, icon("card"), "Linked cards"), rows);
+  }
+
+  function linkCardToPagePopover(anchor, page) {
+    openPopover(anchor, "Link a card to this page", cardPicker({ selfId: null,
+      filter: function (x) { return page.cardIds.indexOf(x.card.id) < 0; },
+      onPick: function (x) { page.cardIds.push(x.card.id); closePopover(); commit(); toast("Linked “" + x.card.title + "”. The card now shows this page."); } }));
+  }
+
+  function pageMenu(anchor, space, page) {
+    var body = h("div");
+    function show(el) { body.innerHTML = ""; body.appendChild(el); }
+    show(h("div", null,
+      h("button", { class: "menu-item", onclick: function () { closePopover(); setTreeOpen(page.id, true); var p = newPage(space.id, page.id); scheduleSave(); go("#/docs/p/" + p.id + "/edit"); } }, "Add a page inside this one"),
+      h("button", { class: "menu-item", onclick: function () { show(moveView()); } }, "Move…"),
+      h("button", { class: "menu-item", onclick: function () {
+        var c = newPage(space.id, page.parentId, page.title + " (copy)", page.body);
+        c.cardIds = page.cardIds.slice();
+        state.pages.splice(state.pages.indexOf(c), 1); state.pages.splice(state.pages.indexOf(page) + 1, 0, c);
+        closePopover(); scheduleSave(); go("#/docs/p/" + c.id);
+      } }, "Copy page"),
+      h("button", { class: "menu-item", onclick: function () { closePopover(); go("#/docs/p/" + page.id + "/history"); } }, "Page history"),
+      h("hr"),
+      h("button", { class: "menu-item", onclick: function () { closePopover(); downloadText(page.title + ".md", pageMarkdown(page)); } }, "Download as Markdown (.md)"),
+      h("button", { class: "menu-item", onclick: function () { closePopover(); window.print(); } }, "Print or save as PDF"),
+      h("hr"),
+      h("button", { class: "menu-item danger", onclick: function () { closePopover(); deletePage(page); } }, "Move to trash")));
+    function moveView() {
+      var spaceSel = h("select", null, openSpaces().map(function (s) { return h("option", { value: s.id, selected: s.id === page.spaceId ? "selected" : null }, s.name); }));
+      var parentSel = h("select");
+      var banned = {}; banned[page.id] = 1; descendants(page, true).forEach(function (d) { banned[d.id] = 1; });
+      function fillParents() {
+        parentSel.innerHTML = "";
+        parentSel.appendChild(h("option", { value: "" }, "(Top level of the space)"));
+        function walk(pid, depth) {
+          childPages(spaceSel.value, pid).forEach(function (p) {
+            if (banned[p.id]) return;
+            parentSel.appendChild(h("option", { value: p.id, selected: p.id === page.parentId ? "selected" : null }, new Array(depth + 1).join("   ") + p.title));
+            walk(p.id, depth + 1);
+          });
+        }
+        walk(null, 0);
+      }
+      spaceSel.addEventListener("change", fillParents);
+      fillParents();
+      return h("div", null,
+        h("label", { class: "field-label", style: { marginTop: 0 } }, "Space"), spaceSel,
+        h("label", { class: "field-label" }, "Put it inside"), parentSel,
+        h("div", { class: "actions" }, h("button", { class: "btn-primary", onclick: function () {
+          var sid = spaceSel.value;
+          page.spaceId = sid; page.parentId = parentSel.value || null;
+          descendants(page, true).forEach(function (d) { d.spaceId = sid; });
+          state.pages.splice(state.pages.indexOf(page), 1); state.pages.push(page);
+          if (page.parentId) setTreeOpen(page.parentId, true);
+          closePopover(); commit();
+        } }, "Move")));
+    }
+    openPopover(anchor, "Page actions", body);
+  }
+
+  function deletePage(page) {
+    var ts = Date.now();
+    var all = [page].concat(descendants(page));
+    all.forEach(function (p) { p.deleted = ts; });
+    scheduleSave();
+    go(page.parentId && findPage(page.parentId) && !findPage(page.parentId).deleted ? "#/docs/p/" + page.parentId : "#/docs/s/" + page.spaceId);
+    toast(all.length > 1 ? "Page and " + (all.length - 1) + " page(s) inside it moved to the trash." : "Page moved to the trash.",
+      function () { all.forEach(function (p) { if (p.deleted === ts) p.deleted = 0; }); scheduleSave(); go("#/docs/p/" + page.id); });
+  }
+  function restorePage(page) {
+    var ts = page.deleted;
+    [page].concat(descendants(page, true)).forEach(function (p) { if (p.deleted === ts) p.deleted = 0; });
+    var parent = page.parentId ? findPage(page.parentId) : null;
+    if (!parent || parent.deleted) page.parentId = null;
+    commit();
+  }
+  function trashView(space) {
+    var list = state.pages.filter(function (p) { return p.deleted && p.spaceId === space.id; })
+      .sort(function (a, b) { return b.deleted - a.deleted; });
+    return h("div", { class: "doc-page" },
+      h("h1", { class: "page-title" }, "Trash"),
+      h("p", { class: "muted" }, "Pages moved to the trash in " + space.name + ". Restore them, or delete them for good."),
+      list.length ? h("div", { class: "trash-list" }, list.map(function (p) {
+        return h("div", { class: "arch-item" },
+          h("div", { class: "arch-title" }, p.title),
+          h("div", { class: "muted" }, "Moved to trash " + timeAgo(p.deleted)),
+          h("div", { class: "arch-actions" },
+            h("button", { onclick: function () { restorePage(p); } }, "Restore"),
+            h("button", { onclick: function () { go("#/docs/p/" + p.id); } }, "View"),
+            h("button", { class: "danger", onclick: function () {
+              if (!confirm("Delete “" + p.title + "” permanently? This cannot be undone.")) return;
+              var gone = {}; gone[p.id] = 1; descendants(p, true).forEach(function (d) { if (d.deleted) gone[d.id] = 1; else d.parentId = null; });
+              state.pages = state.pages.filter(function (x) { return !gone[x.id]; });
+              purgeFiles(); commit();
+            } }, "Delete forever")));
+      })) : h("p", null, "The trash is empty."));
+  }
+  // Remove pictures that no page, space description or card description uses any more.
+  function purgeFiles() {
+    var text = state.pages.map(function (p) { return p.body + p.history.map(function (v) { return v.body; }).join(""); }).join("\n") +
+      state.spaces.map(function (s) { return s.desc; }).join("\n") + allCards().map(function (x) { return x.card.desc; }).join("\n");
+    Object.keys(state.files).forEach(function (id) { if (text.indexOf("attachment:" + id) < 0) delete state.files[id]; });
+  }
+
+  // ---------- history
+  var historyPick = 0;
+  function historyView(space, page) {
+    var versions = [{ ts: page.updated, title: page.title, body: page.body, current: true }].concat(page.history);
+    if (historyPick >= versions.length) historyPick = 0;
+    var sel = versions[historyPick];
+    var showDiff = historyPick > 0;
+    var list = h("div", { class: "history-list" }, versions.map(function (v, i) {
+      return h("button", { class: "history-item" + (i === historyPick ? " active" : ""), onclick: function () { historyPick = i; render(); } },
+        h("span", { class: "history-when" }, fmtTime(v.ts)),
+        h("span", { class: "history-label" }, v.current ? "Current version" : v.title));
+    }));
+    var view;
+    if (showDiff) {
+      view = h("div", null,
+        h("div", { class: "history-bar" },
+          h("span", null, "Changes from this version to the current one"),
+          h("div", { class: "header-spacer" }),
+          h("button", { class: "btn-primary", onclick: function () {
+            if (!confirm("Restore this version? The current text is kept in the history.")) return;
+            page.history.unshift({ ts: page.updated, title: page.title, body: page.body });
+            if (page.history.length > MAX_HISTORY) page.history.length = MAX_HISTORY;
+            page.title = sel.title; page.body = sel.body; page.updated = Date.now();
+            historyPick = 0; scheduleSave(); go("#/docs/p/" + page.id); toast("Version restored.");
+          } }, icon("restore"), "Restore this version")),
+        diffView(sel.body, page.body),
+        h("h3", { class: "docs-h3" }, "This version"),
+        h("h1", { class: "page-title small" }, sel.title),
+        mdView(sel.body, page, null, "page-body"));
+    } else {
+      view = h("div", null, h("div", { class: "history-bar" }, "This is the current version. Pick an earlier one to compare or restore it."),
+        h("h1", { class: "page-title small" }, page.title), mdView(page.body, page, null, "page-body"));
+    }
+    return h("div", { class: "doc-page wide" },
+      h("div", { class: "page-top" }, h("div", { class: "crumbs" },
+        h("a", { onclick: function () { go("#/docs/p/" + page.id); } }, "← Back to " + page.title))),
+      h("h1", { class: "page-title" }, "Page history"),
+      h("div", { class: "history" }, list, h("div", { class: "history-view" }, view)));
+  }
+  // Line-by-line comparison (longest common subsequence).
+  function diffView(a, b) {
+    var A = a.split("\n"), B = b.split("\n");
+    var box = h("div", { class: "diff" });
+    if (A.length * B.length > 4000000) { box.appendChild(h("div", { class: "muted" }, "This page is too long to compare line by line.")); return box; }
+    var n = A.length, m = B.length, dp = [], i, j;
+    for (i = 0; i <= n; i++) { dp.push(new Int32Array(m + 1)); }
+    for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    var rows = [], same = 0;
+    i = 0; j = 0;
+    function flushSame() { if (same > 0) rows.push(h("div", { class: "diff-skip" }, "⋯ " + same + " unchanged line" + (same === 1 ? "" : "s"))); same = 0; }
+    while (i < n || j < m) {
+      if (i < n && j < m && A[i] === B[j]) { same++; i++; j++; continue; }
+      flushSame();
+      if (j < m && (i >= n || dp[i][j + 1] >= dp[i + 1][j])) { rows.push(h("div", { class: "diff-add" }, "+ " + B[j])); j++; }
+      else { rows.push(h("div", { class: "diff-del" }, "− " + A[i])); i++; }
+    }
+    flushSame();
+    if (!rows.some(function (r) { return r.className !== "diff-skip"; })) box.appendChild(h("div", { class: "muted" }, "The text is the same as the current version."));
+    else rows.forEach(function (r) { box.appendChild(r); });
+    return box;
+  }
+
+  // ---------- search
+  function searchView(q) {
+    var term = q.trim().toLowerCase();
+    var wrap = h("div", { class: "doc-page" }, h("h1", { class: "page-title" }, "Search"), searchBox(q, true));
+    if (!term) { wrap.appendChild(h("p", { class: "muted" }, "Type a word and press Enter.")); return wrap; }
+    var words = term.split(/\s+/);
+    function score(title, text) {
+      var t = title.toLowerCase(), x = text.toLowerCase(), s = 0;
+      for (var k = 0; k < words.length; k++) {
+        var inT = t.indexOf(words[k]) >= 0, inX = x.indexOf(words[k]) >= 0;
+        if (!inT && !inX) return 0;
+        s += (inT ? 10 : 0) + (inX ? 1 : 0);
+      }
+      return s;
+    }
+    var pages = livePages().filter(function (p) { var s = findSpace(p.spaceId); return s && !s.archived; }).map(function (p) {
+      var plain = MD.plainText(p.body); return { p: p, plain: plain, s: score(p.title, plain) };
+    }).filter(function (r) { return r.s; }).sort(function (a, b) { return b.s - a.s || b.p.updated - a.p.updated; });
+    var cards = allCards().filter(function (x) { return !x.board.archived && !x.card.archived; }).map(function (x) {
+      return { x: x, s: score(x.card.title, x.card.desc) };
+    }).filter(function (r) { return r.s; }).sort(function (a, b) { return b.s - a.s; }).slice(0, 20);
+    function snippet(text) {
+      var low = text.toLowerCase(), at = low.indexOf(words[0]);
+      var start = Math.max(0, at - 60), piece = (start ? "…" : "") + text.slice(start, start + 200) + (text.length > start + 200 ? "…" : "");
+      return highlight(piece);
+    }
+    function highlight(text) {
+      var out = [], low = text.toLowerCase(), pos = 0;
+      while (pos < text.length) {
+        var best = -1, len = 0;
+        words.forEach(function (w) { var k = low.indexOf(w, pos); if (k >= 0 && (best < 0 || k < best)) { best = k; len = w.length; } });
+        if (best < 0) { out.push(text.slice(pos)); break; }
+        out.push(text.slice(pos, best), h("mark", null, text.slice(best, best + len)));
+        pos = best + len;
+      }
+      return out;
+    }
+    wrap.appendChild(h("h2", { class: "docs-h2" }, "Pages (" + pages.length + ")"));
+    if (!pages.length) wrap.appendChild(h("p", { class: "muted" }, "No pages match."));
+    pages.slice(0, 50).forEach(function (r) {
+      var s = findSpace(r.p.spaceId);
+      wrap.appendChild(h("button", { class: "search-hit", onclick: function () { go("#/docs/p/" + r.p.id); } },
+        h("div", { class: "search-title" }, icon("doc"), h("span", null, highlight(r.p.title))),
+        h("div", { class: "search-where" }, [s ? s.name : ""].concat(ancestors(r.p).map(function (a) { return a.title; })).join(" / ") + " · updated " + timeAgo(r.p.updated)),
+        r.plain ? h("div", { class: "search-snippet" }, snippet(r.plain)) : null));
+    });
+    wrap.appendChild(h("h2", { class: "docs-h2" }, "Cards (" + cards.length + ")"));
+    if (!cards.length) wrap.appendChild(h("p", { class: "muted" }, "No cards match."));
+    cards.forEach(function (r) {
+      wrap.appendChild(h("button", { class: "search-hit", onclick: function () { go(cardHref(r.x)); } },
+        h("div", { class: "search-title" }, icon("card"), h("span", null, highlight(r.x.card.title))),
+        h("div", { class: "search-where" }, r.x.board.title + " › " + r.x.list.title),
+        r.x.card.desc ? h("div", { class: "search-snippet" }, snippet(MD.plainText(r.x.card.desc))) : null));
+    });
+    return wrap;
+  }
+
+  // ---------- page editor
+  var editorMode = "split";
+  try { editorMode = localStorage.getItem("inbrowser-kanban-editor") || "split"; } catch (e) {}
+  function pageEditor(space, page) {
+    beginEdit(page);
+    var titleIn = h("input", { class: "editor-title", value: page.title === "Untitled page" && !page.body ? "" : page.title, placeholder: "Page title", maxlength: 300 });
+    var ta = h("textarea", { class: "editor-text", spellcheck: "true", placeholder: "Write here. Markdown works: # Heading, **bold**, - list, - [ ] task, [[Another page]]…" });
+    ta.value = page.body;
+    var preview = h("div", { class: "editor-preview" });
+    var previewInner = h("div", { class: "md page-body" });
+    preview.appendChild(previewInner);
+    wireMd(previewInner, page, null);
+    var counter = h("span", { class: "editor-count" });
+    var timer = null;
+    function drawPreview() {
+      previewInner.innerHTML = MD.render(ta.value, mdOptions(page, true)).html;
+      var words = (ta.value.match(/\S+/g) || []).length;
+      counter.textContent = words + (words === 1 ? " word" : " words");
+    }
+    function changed() {
+      page.body = ta.value; noteChange(page); scheduleSave();
+      clearTimeout(timer); timer = setTimeout(drawPreview, 120);
+    }
+    titleIn.addEventListener("input", function () { page.title = titleIn.value.trim() || "Untitled page"; noteChange(page); scheduleSave(); });
+    titleIn.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); ta.focus(); } });
+    ta.addEventListener("input", changed);
+
+    // ----- text helpers
+    function sel() { return { s: ta.selectionStart, e: ta.selectionEnd, v: ta.value }; }
+    function replaceRange(s, e, text, selS, selE) {
+      ta.focus(); ta.setSelectionRange(s, e);
+      var ok = false;
+      try { ok = document.execCommand("insertText", false, text); } catch (err) { ok = false; }  // keeps Ctrl+Z working
+      if (!ok || ta.value.slice(s, s + text.length) !== text) { ta.value = ta.value.slice(0, s) + text + ta.value.slice(e); changed(); }
+      ta.setSelectionRange(selS === undefined ? s + text.length : selS, selE === undefined ? (selS === undefined ? s + text.length : selS) : selE);
+    }
+    function wrap(before, after, placeholder) {
+      var c = sel(), inner = c.v.slice(c.s, c.e) || placeholder;
+      if (c.v.slice(c.s - before.length, c.s) === before && c.v.slice(c.e, c.e + after.length) === after && c.e > c.s) {
+        replaceRange(c.s - before.length, c.e + after.length, inner, c.s - before.length, c.s - before.length + inner.length); return;
+      }
+      replaceRange(c.s, c.e, before + inner + after, c.s + before.length, c.s + before.length + inner.length);
+    }
+    function lineRange() {
+      var c = sel(), s = c.v.lastIndexOf("\n", c.s - 1) + 1, e = c.v.indexOf("\n", c.e); if (e < 0) e = c.v.length;
+      return { s: s, e: e, text: c.v.slice(s, e) };
+    }
+    function prefixLines(prefix, numbered) {
+      var r = lineRange(), lines = r.text.split("\n");
+      var all = lines.every(function (l) { return numbered ? /^\d+\. /.test(l) : l.indexOf(prefix) === 0; });
+      var out = lines.map(function (l, k) {
+        if (all) return numbered ? l.replace(/^\d+\. /, "") : l.slice(prefix.length);
+        var clean = l.replace(/^(#{1,6} |> |[-*+] \[[ xX]\] |[-*+] |\d+\. )/, "");
+        return (numbered ? (k + 1) + ". " : prefix) + clean;
+      }).join("\n");
+      replaceRange(r.s, r.e, out, r.s, r.s + out.length);
+    }
+    function insertBlock(text, cursorOffset) {
+      var c = sel(), before = c.v.slice(0, c.s);
+      var lead = !before || /\n\n$/.test(before) ? "" : /\n$/.test(before) ? "\n" : "\n\n";
+      var full = lead + text + "\n";
+      replaceRange(c.s, c.e, full, c.s + lead.length + (cursorOffset === undefined ? text.length : cursorOffset));
+    }
+    function insertInline(text) { var c = sel(); replaceRange(c.s, c.e, text); }
+
+    function tb(label, title, fn, cls) {
+      return h("button", { class: "tb-btn" + (cls ? " " + cls : ""), title: title, onmousedown: function (e) { e.preventDefault(); }, onclick: fn }, label);
+    }
+    function tbIcon(name, title, fn) { return h("button", { class: "tb-btn", title: title, onmousedown: function (e) { e.preventDefault(); }, onclick: fn }, icon(name)); }
+    var fileIn = h("input", { type: "file", accept: "image/*", style: { display: "none" } });
+    fileIn.addEventListener("change", function () { if (fileIn.files[0]) addImage(fileIn.files[0]); fileIn.value = ""; });
+    function addImage(file) {
+      shrinkImage(file, function (url) {
+        var id = uid(); state.files[id] = url;
+        var at = ta.selectionStart, before = ta.value.slice(0, at);
+        insertInline((before && !/\n$/.test(before) ? "\n\n" : "") + "![" + (file.name && !/^image\.\w+$/.test(file.name) ? file.name.replace(/\.\w+$/, "") : "picture") + "](attachment:" + id + ")");
+      });
+    }
+    var toolbar = h("div", { class: "editor-toolbar" },
+      tb(h("b", null, "B"), "Bold (Ctrl+B)", function () { wrap("**", "**", "bold text"); }),
+      tb(h("i", null, "I"), "Italic (Ctrl+I)", function () { wrap("*", "*", "italic text"); }),
+      tb(h("s", null, "S"), "Strikethrough", function () { wrap("~~", "~~", "struck text"); }),
+      tb(h("code", null, "</>"), "Inline code", function () { wrap("`", "`", "code"); }),
+      h("span", { class: "tb-sep" }),
+      tb("H1", "Heading 1", function () { prefixLines("# "); }),
+      tb("H2", "Heading 2", function () { prefixLines("## "); }),
+      tb("H3", "Heading 3", function () { prefixLines("### "); }),
+      h("span", { class: "tb-sep" }),
+      tb("• List", "Bulleted list", function () { prefixLines("- "); }),
+      tb("1. List", "Numbered list", function () { prefixLines("", true); }),
+      tb("☑ Tasks", "Task list", function () { prefixLines("- [ ] "); }),
+      tb("“ Quote", "Quote", function () { prefixLines("> "); }),
+      h("span", { class: "tb-sep" }),
+      tbIcon("link", "Web link (Ctrl+K)", function () { var c = sel(), t = c.v.slice(c.s, c.e) || "link text"; replaceRange(c.s, c.e, "[" + t + "](https://)", c.s + t.length + 3, c.s + t.length + 11); }),
+      tbIcon("doc", "Link to another page", function (e) { pagePickerPopover(e.currentTarget, page, function (p) { insertInline("[[" + p.title + "]]"); }); }),
+      tbIcon("card", "Link to a card", function (e) {
+        openPopover(e.currentTarget, "Link to a card", cardPicker({ selfId: null, onPick: function (x) {
+          closePopover();
+          if (page.cardIds.indexOf(x.card.id) < 0) page.cardIds.push(x.card.id);
+          insertInline("[" + x.card.title.replace(/[\[\]]/g, "") + "](" + cardHref(x) + ")");
+        } }));
+      }),
+      tbIcon("image", "Add a picture (you can also paste one)", function () { fileIn.click(); }),
+      h("span", { class: "tb-sep" }),
+      tb("Table", "Table", function () { insertBlock("| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n| | | |", 2); }),
+      tb("Code", "Code block", function () { var c = sel(), t = c.v.slice(c.s, c.e); insertBlock("```\n" + t + "\n```", 4); }),
+      tb("Note", "Callout box", function (e) { calloutPopover(e.currentTarget, insertBlock); }),
+      tb("—", "Divider line", function () { insertBlock("---"); }),
+      tb("Contents", "Table of contents from the headings", function () { insertBlock("[TOC]"); }),
+      fileIn);
+
+    ta.addEventListener("keydown", function (e) {
+      var mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "b") { e.preventDefault(); wrap("**", "**", "bold text"); return; }
+      if (mod && e.key.toLowerCase() === "i") { e.preventDefault(); wrap("*", "*", "italic text"); return; }
+      if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); var c = sel(), t = c.v.slice(c.s, c.e) || "link text"; replaceRange(c.s, c.e, "[" + t + "](https://)", c.s + t.length + 3, c.s + t.length + 11); return; }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        var r = lineRange();
+        if (e.shiftKey) { var out = r.text.split("\n").map(function (l) { return l.replace(/^ {1,2}/, ""); }).join("\n"); replaceRange(r.s, r.e, out, r.s, r.s + out.length); }
+        else if (ta.selectionStart !== ta.selectionEnd || /^\s*([-*+]|\d+\.) /.test(r.text)) { var o2 = r.text.split("\n").map(function (l) { return "  " + l; }).join("\n"); replaceRange(r.s, r.e, o2, r.s, r.s + o2.length); }
+        else insertInline("  ");
+        return;
+      }
+      if (e.key === "Enter" && !e.shiftKey && !mod) {
+        var c2 = sel(); if (c2.s !== c2.e) return;
+        var ls = c2.v.lastIndexOf("\n", c2.s - 1) + 1, line = c2.v.slice(ls, c2.s);
+        var m = /^(\s*)((?:[-*+]|\d+[.)]) (?:\[[ xX]\] )?|> )(.*)$/.exec(line);
+        if (!m) return;
+        e.preventDefault();
+        if (!m[3].trim()) { replaceRange(ls, c2.s, "\n"); return; }  // Enter on an empty item ends the list
+        var marker = m[2].replace(/\[[xX]\]/, "[ ]");
+        var num = /^(\d+)([.)])/.exec(marker);
+        if (num) marker = (parseInt(num[1], 10) + 1) + num[2] + marker.slice(num[0].length);
+        insertInline("\n" + m[1] + marker);
+      }
+      if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); doSave(); toast("Saved."); }
+    });
+    ta.addEventListener("paste", function (e) {
+      var items = (e.clipboardData && e.clipboardData.items) || [];
+      for (var k = 0; k < items.length; k++) {
+        if (items[k].kind === "file" && /^image\//.test(items[k].type)) { e.preventDefault(); addImage(items[k].getAsFile()); return; }
+      }
+    });
+    ta.addEventListener("dragover", function (e) { if (e.dataTransfer && Array.prototype.some.call(e.dataTransfer.types || [], function (t) { return t === "Files"; })) e.preventDefault(); });
+    ta.addEventListener("drop", function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f && /^image\//.test(f.type)) { e.preventDefault(); addImage(f); }
+    });
+    // keep the preview roughly in step with the editor when scrolling
+    ta.addEventListener("scroll", function () {
+      if (editorMode !== "split") return;
+      var ratio = ta.scrollTop / Math.max(1, ta.scrollHeight - ta.clientHeight);
+      preview.scrollTop = ratio * (preview.scrollHeight - preview.clientHeight);
+    });
+
+    var panes = h("div", { class: "editor-panes mode-" + editorMode }, h("div", { class: "editor-write" }, ta), preview);
+    function setMode(m) {
+      editorMode = m; try { localStorage.setItem("inbrowser-kanban-editor", m); } catch (err) {}
+      panes.className = "editor-panes mode-" + m;
+      $all(".mode-btn", modeBox).forEach(function (b) { b.classList.toggle("active", b.dataset.mode === m); });
+      if (m !== "preview") ta.focus();
+    }
+    var modeBox = h("div", { class: "mode-switch" },
+      [["write", "Write"], ["split", "Side by side"], ["preview", "Preview"]].map(function (x) {
+        return h("button", { class: "mode-btn" + (editorMode === x[0] ? " active" : ""), "data-mode": x[0], onclick: function () { setMode(x[0]); } }, x[1]);
+      }));
+    function finish() {
+      if (!titleIn.value.trim() && !ta.value.trim()) {
+        // nothing written: drop the empty page
+        state.pages.splice(state.pages.indexOf(page), 1);
+        editSession = null; scheduleSave();
+        go(page.parentId ? "#/docs/p/" + page.parentId : "#/docs/s/" + space.id); return;
+      }
+      editSession = null; scheduleSave(); go("#/docs/p/" + page.id);
+    }
+    var crumbs = h("div", { class: "crumbs" }, h("span", null, space.name), ancestors(page).map(function (a) { return [h("span", { class: "sep" }, "/"), h("span", null, a.title)]; }));
+    var el = h("div", { class: "editor" },
+      h("div", { class: "editor-top" }, crumbs, h("div", { class: "header-spacer" }), counter, modeBox,
+        h("button", { class: "btn-primary", title: "Close the editor (your changes save as you type)", onclick: finish }, "Done")),
+      h("div", { class: "editor-head" }, titleIn),
+      toolbar,
+      panes,
+      h("div", { class: "editor-help" }, "Saves as you type. ", h("b", null, "[[Page title]]"), " links to a page, ", h("b", null, "- [ ]"),
+        " makes a task, paste a screenshot to add a picture. ", h("a", { onclick: function () { var g = pageByTitle("Markdown guide"); if (g) window.open(PREVIEW ? "#" : "#/docs/p/" + g.id, "_blank"); else toast("Open “All spaces” to find the Markdown guide."); } }, "Markdown guide")));
+    drawPreview();
+    setTimeout(function () { if (!titleIn.value) titleIn.focus(); else { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 0);
+    return el;
+  }
+  function calloutPopover(anchor, insertBlock) {
+    var kinds = [["NOTE", "Note"], ["TIP", "Tip"], ["IMPORTANT", "Important"], ["WARNING", "Warning"], ["CAUTION", "Caution"]];
+    openPopover(anchor, "Callout box", h("div", null, kinds.map(function (k) {
+      return h("button", { class: "menu-item callout-pick callout-" + k[0].toLowerCase(), onclick: function () {
+        closePopover(); insertBlock("> [!" + k[0] + "]\n> ", 4 + k[0].length + 4);
+      } }, k[1]);
+    })));
+  }
+  function pagePickerPopover(anchor, page, onPick) {
+    var q = h("input", { class: "text-input", placeholder: "Search pages by title…" });
+    var results = h("div", { class: "pick-results" });
+    function draw() {
+      results.innerHTML = "";
+      var t = q.value.trim().toLowerCase();
+      var list = livePages().filter(function (p) { return (!page || p.id !== page.id) && (!t || p.title.toLowerCase().indexOf(t) >= 0); });
+      list.sort(function (a, b) { return ((page && a.spaceId === page.spaceId) ? 0 : 1) - ((page && b.spaceId === page.spaceId) ? 0 : 1) || b.updated - a.updated; });
+      if (!list.length) { results.appendChild(h("p", { class: "muted" }, "No matching pages.")); return; }
+      list.slice(0, 60).forEach(function (p) {
+        var s = findSpace(p.spaceId);
+        results.appendChild(h("button", { class: "pick-item", onclick: function () { closePopover(); onPick(p); } },
+          h("div", { class: "pick-title" }, p.title), h("div", { class: "pick-where" }, s ? s.name : "")));
+      });
+    }
+    q.addEventListener("input", draw); draw();
+    openPopover(anchor, "Pick a page", h("div", null, q, results));
+    setTimeout(function () { q.focus(); }, 0);
+  }
+  // Shrinks a picture so it is at most 1600px wide; keeps PNG for small screenshots, JPEG otherwise.
+  function shrinkImage(file, done) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var scale = Math.min(1, 1600 / img.width, 2400 / img.height);
+        var w = Math.max(1, Math.round(img.width * scale)), hh = Math.max(1, Math.round(img.height * scale));
+        var cv = document.createElement("canvas"); cv.width = w; cv.height = hh;
+        var cx = cv.getContext("2d");
+        cx.fillStyle = "#fff"; if (!/png|gif|webp/.test(file.type)) cx.fillRect(0, 0, w, hh);
+        cx.drawImage(img, 0, 0, w, hh);
+        var png = cv.toDataURL("image/png");
+        if (png.length < 700000) { done(png); return; }
+        cx.globalCompositeOperation = "destination-over"; cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, hh);
+        done(cv.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = function () { alert("That picture could not be read."); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+  function pageMarkdown(page) {
+    var body = page.body.replace(/\(attachment:([A-Za-z0-9]+)\)/g, function (a, id) { return state.files[id] ? "(" + state.files[id] + ")" : a; });
+    return "# " + page.title + "\n\n" + body + "\n";
+  }
+  function downloadText(name, text) {
+    var blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+    var a = h("a", { href: URL.createObjectURL(blob), download: name.replace(/[\\\/:*?"<>|]+/g, "_") });
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function exportSpace(space) {
+    var parts = [];
+    function walk(pid, depth) {
+      childPages(space.id, pid).forEach(function (p) {
+        parts.push(pageMarkdown(p).replace(/^# /, new Array(Math.min(depth + 1, 6) + 1).join("#") + " "));
+        walk(p.id, depth + 1);
+      });
+    }
+    walk(null, 0);
+    downloadText(space.name + ".md", "# " + space.name + "\n\n" + (space.desc ? space.desc + "\n\n" : "") + parts.join("\n---\n\n"));
+  }
+
+  // ---------- pages on a card
+  function buildCardDocs(card) {
+    var pages = pagesForCard(card.id);
+    if (!pages.length) return null;
+    return h("div", { class: "section" },
+      h("div", { class: "section-head" }, h("div", { class: "sec-icon", html: ICONS.doc }), h("h3", null, "Docs pages"),
+        h("button", { class: "btn", onclick: function (e) { cardDocsPopover(e.currentTarget, card); } }, "Add page")),
+      h("div", { class: "section-body" }, pages.map(function (p) {
+        var s = findSpace(p.spaceId), explicit = p.cardIds.indexOf(card.id) >= 0;
+        return h("div", { class: "rel-row doc-row" },
+          h("span", { class: "rel-doc", html: ICONS.doc }),
+          h("a", { class: "rel-title", onclick: function () { go("#/docs/p/" + p.id); } }, p.title),
+          h("span", { class: "rel-where" }, (s ? s.name : "") + " · " + timeAgo(p.updated)),
+          explicit ? h("button", { class: "icon-btn", title: "Unlink page", onclick: function () { p.cardIds.splice(p.cardIds.indexOf(card.id), 1); refreshModal(); } }, icon("close"))
+            : h("span", { class: "rel-note", title: "The page mentions this card" }, "mentions"));
+      })));
+  }
+  function cardDocsPopover(anchor, card) {
+    var spaces = openSpaces();
+    var spaceSel = h("select", null, spaces.map(function (s) { return h("option", { value: s.id }, s.name); }));
+    var q = h("input", { class: "text-input", placeholder: "Search pages by title…" });
+    var results = h("div", { class: "pick-results" });
+    function draw() {
+      results.innerHTML = "";
+      var t = q.value.trim().toLowerCase();
+      var list = livePages().filter(function (p) { return p.cardIds.indexOf(card.id) < 0 && (!t || p.title.toLowerCase().indexOf(t) >= 0); })
+        .sort(function (a, b) { return b.updated - a.updated; });
+      if (!list.length) { results.appendChild(h("p", { class: "muted" }, "No matching pages.")); return; }
+      list.slice(0, 40).forEach(function (p) {
+        var s = findSpace(p.spaceId);
+        results.appendChild(h("button", { class: "pick-item", onclick: function () { p.cardIds.push(card.id); closePopover(); refreshModal(); } },
+          h("div", { class: "pick-title" }, p.title), h("div", { class: "pick-where" }, s ? s.name : "")));
+      });
+    }
+    q.addEventListener("input", draw); draw();
+    openPopover(anchor, "Docs page", h("div", null,
+      h("label", { class: "field-label", style: { marginTop: 0 } }, "Write a new page for this card"),
+      spaces.length ? spaceSel : null,
+      h("button", { class: "btn-primary", style: { width: "100%", justifyContent: "center", marginTop: "6px" }, onclick: function () {
+        var sid = spaces.length ? spaceSel.value : newSpace("Notes", SPACE_COLORS[0]).id;
+        var f = findCard(card.id);
+        var p = newPage(sid, null, card.title, "Notes for the card [" + card.title.replace(/[\[\]]/g, "") + "](" + cardHref(f) + ").\n\n");
+        p.cardIds.push(card.id);
+        closePopover(); scheduleSave(); go("#/docs/p/" + p.id + "/edit");
+      } }, icon("plus"), "Create page"),
+      h("label", { class: "field-label" }, "Or link a page you already have"), q, results));
+    setTimeout(function () { q.focus(); }, 0);
+  }
+
+  // ---------- starter content
+  function starterDocs(welcomeCard, boardId) {
+    var s = { id: uid(), name: "Getting started", color: SPACE_COLORS[0], desc: "Start here. These pages show what Docs can do. Change them or delete them whenever you like.", created: Date.now(), archived: false };
+    var now = Date.now();
+    function pg(title, body, parentId) {
+      return { id: uid(), spaceId: s.id, parentId: parentId || null, title: title, body: body, created: now, updated: now, cardIds: [], history: [], deleted: 0 };
+    }
+    var cardLine = welcomeCard ? "- This page is linked to the card [" + welcomeCard.title + "](#/b/" + boardId + "/c/" + welcomeCard.id + "). Open that card and you will see this page listed on it.\n" : "";
+    var welcome = pg("Welcome to Docs",
+      "Docs is where your notes and documentation live, right next to your boards. Everything is written in **Markdown** and saved in the same data file as your boards.\n\n" +
+      "[TOC]\n\n## Spaces and pages\n\n- A **space** holds a set of pages, for example one per team or project.\n- Pages can sit **inside other pages**. Drag pages in the left-hand tree to reorder them or nest them.\n- Every page keeps its **history**, so you can compare or restore an earlier version.\n\n" +
+      "## Writing\n\nClick **Edit** (or press **E**) to change a page. You type Markdown on the left and see the result on the right. It saves as you type.\n\n" +
+      "> [!TIP]\n> Paste a screenshot straight into the editor to add a picture.\n\n" +
+      "## Linking to your boards\n\n" + cardLine +
+      "- In the editor, the card button adds a link to any card. The link shows which list the card is in, and is crossed out once it is done.\n" +
+      "- On a card, **Docs page** creates a page for that card or links an existing one.\n\n" +
+      "## Try it\n\n- [x] Open this page\n- [ ] Tick this box (it saves straight away)\n- [ ] Read the [[Markdown guide]]\n- [ ] Create your own space from **All spaces**\n");
+    var guide = pg("Markdown guide",
+      "A quick reference. The left column is what you type, the right is what you get.\n\n" +
+      "| You type | You get |\n| --- | --- |\n| `**bold**` | **bold** |\n| `*italic*` | *italic* |\n| `~~struck~~` | ~~struck~~ |\n| `` `code` `` | `code` |\n| `[link](https://example.com)` | [link](https://example.com) |\n| `[[Welcome to Docs]]` | [[Welcome to Docs]] |\n\n" +
+      "## Headings\n\n```\n# Biggest heading\n## Section heading\n### Smaller heading\n```\n\n" +
+      "## Lists\n\n```\n- Bullet\n  - Indented bullet\n1. Numbered\n- [ ] Task to do\n- [x] Task done\n```\n\n- Bullet\n  - Indented bullet\n1. Numbered\n\n- [ ] Task to do\n- [x] Task done\n\n" +
+      "## Callout boxes\n\n```\n> [!NOTE]\n> Useful information.\n```\n\n> [!NOTE]\n> Useful information.\n\n> [!WARNING]\n> Something to be careful about.\n\n" +
+      "## Tables\n\n```\n| Name | Role |\n| --- | --- |\n| Sam | Lead |\n```\n\n" +
+      "## Code blocks\n\nPut three back-ticks on the lines before and after:\n\n```\nCopy-Item report.xlsx \\\\server\\share\\\n```\n\n" +
+      "## Other\n\n- `---` on its own line draws a divider.\n- `[TOC]` on its own line shows a table of contents built from the headings.\n- `> text` makes a quote.\n", welcome.id);
+    var notes = pg("Meeting notes", "Keep one page per meeting inside this page.\n\n## Template\n\n```\n## Attendees\n- \n\n## Agenda\n1. \n\n## Decisions\n- \n\n## Actions\n- [ ] \n```\n");
+    var first = pg("Example: project kickoff",
+      "## Attendees\n- Me\n\n## Agenda\n1. Goals\n2. Timeline\n\n## Decisions\n- Track the work on the **Welcome board**.\n\n## Actions\n- [ ] Write up the goals\n- [x] Set up the board\n", notes.id);
+    if (welcomeCard) welcome.cardIds = [welcomeCard.id];
+    return { spaces: [s], pages: [welcome, guide, notes, first] };
+  }
+
   // ---------- light / dark theme
   var THEME_KEY = "inbrowser-kanban-theme";
   var ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
@@ -1579,6 +2716,14 @@
     });
   })();
   $("#home-btn").addEventListener("click", function () { go("#/"); });
+  $("#nav-boards").addEventListener("click", function () { go("#/"); });
+  $("#nav-docs").addEventListener("click", function () { go("#/docs"); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "e" && e.key !== "E" || e.ctrlKey || e.metaKey || e.altKey) return;
+    var tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable || currentPopover) return;
+    if (route.view === "page" && !route.mode) { var p = findPage(route.pageId); if (p && !p.deleted) { e.preventDefault(); go("#/docs/p/" + p.id + "/edit"); } }
+  });
 
   function start(data) {
     state = normalize(data);
