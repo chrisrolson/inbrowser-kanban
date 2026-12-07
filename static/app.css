@@ -31,6 +31,7 @@ body {
   background: var(--page); display: flex; flex-direction: column; overflow: hidden;
 }
 button, input, textarea, select { font: inherit; color: inherit; }
+input[type=checkbox] { accent-color: var(--accent); }
 button { cursor: pointer; }
 .hidden { display: none !important; }
 
