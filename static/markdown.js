@@ -111,6 +111,7 @@
       return '<a class="wiki-link' + (r.cls ? " " + esc(r.cls) : "") + '" href="' + esc(r.href) + '"' +
         (r.title ? ' title="' + esc(r.title) + '"' : "") + ">" + esc(label) + (r.suffix ? '<span class="ref-status">' + esc(r.suffix) + "</span>" : "") + "</a>";
     }
+    if (ctx.noCreate || /^card:/i.test(target)) return '<span class="wiki-link missing" title="Not found here">' + esc(label.replace(/^card:\s*/i, "")) + "</span>";
     return '<a class="wiki-link missing" href="#" data-create="' + esc(target) + '" title="No page called “' + esc(target) + '” yet. Click to create it.">' + esc(label) + "</a>";
   }
 
@@ -389,7 +390,7 @@
   function render(src, opts) {
     opts = opts || {};
     var ctx = { resolveWiki: opts.resolveWiki, resolveImage: opts.resolveImage, describeHref: opts.describeHref,
-      readOnly: !!opts.readOnly, headings: [], ids: {}, taskIndex: 0 };
+      readOnly: !!opts.readOnly, noCreate: !!opts.noCreate, headings: [], ids: {}, taskIndex: 0 };
     var lines = String(src || "").replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n");
     var html = blocks(lines, ctx, false);
     if (html.indexOf("\u0000TOC\u0000") >= 0) html = html.split("\u0000TOC\u0000").join(tocHtml(ctx.headings));
