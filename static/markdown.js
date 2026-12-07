@@ -1,4 +1,4 @@
-/* InBrowser Kanban - a small Markdown renderer written for this app (no libraries).
+/* Cairn - a small Markdown renderer written for this app (no libraries).
  *
  * Safety: raw HTML in the source is never passed through. Every piece of text is escaped and
  * only the tags written below are produced. Link and image addresses go through safeUrl(), which
@@ -427,5 +427,5 @@
       .replace(/\[!\w+\]/g, "").replace(/[*_~`|]+/g, "").replace(/\s+/g, " ").trim();
   }
 
-  window.InBrowserMarkdown = { render: render, toggleTask: toggleTask, plainText: plainText, escape: esc, safeUrl: safeUrl };
+  window.CairnMarkdown = { render: render, toggleTask: toggleTask, plainText: plainText, escape: esc, safeUrl: safeUrl };
 })();

@@ -1,4 +1,4 @@
-/* InBrowser Kanban Board - plain JavaScript, no libraries. */
+/* Cairn (Cairn Stack boards + Cairn Log docs) - plain JavaScript, no libraries. */
 (function () {
   "use strict";
 
@@ -142,10 +142,19 @@
 
   // ------------------------------------------------------------------ data
   var state = null;
-  var APP_NAME = "InBrowser Kanban";
-  var PREVIEW = !!window.KANBAN_PREVIEW;
+  var APP_NAME = "Cairn";
+  var STACK_NAME = "Cairn Stack";  // the boards
+  var LOG_NAME = "Cairn Log";      // the docs
+  var PREVIEW = !!(window.CAIRN_PREVIEW || window.KANBAN_PREVIEW);
+  // Settings saved under the old "inbrowser-kanban-*" names carry over to the new "cairn-*" names.
+  try {
+    ["data", "data-unsaved", "tree", "editor", "theme"].forEach(function (k) {
+      var oldVal = localStorage.getItem("inbrowser-kanban-" + k);
+      if (oldVal !== null && localStorage.getItem("cairn-" + k) === null) localStorage.setItem("cairn-" + k, oldVal);
+    });
+  } catch (e) {}
   var useLocal = PREVIEW;  // true when the page was opened without the Python server
-  var LS_KEY = "inbrowser-kanban-data";
+  var LS_KEY = "cairn-data";
 
   function defaultLabels() {
     return [
@@ -180,7 +189,7 @@
       { id: uid(), text: "Tick a task", done: false, due: dStr, note: "Tasks can have their own due date and notes." },
       { id: uid(), text: "Add your own task", done: false, due: "", note: "" }] }];
     c4.labels = [b.labels[3].id];
-    var c5 = newCard("Everything saves automatically to kanban_data.json"); c5.cover = "#6cc788";
+    var c5 = newCard("Everything saves automatically to cairn_data.json"); c5.cover = "#6cc788";
     c1.links = [{ cardId: c4.id, type: "relates" }]; c4.links = [{ cardId: c1.id, type: "relates" }];
     todo.cards = [c1, c2, c3]; doing.cards = [c4]; done.cards = [c5];
     var docs = starterDocs(c1, b.id);
@@ -350,7 +359,7 @@
     else route = { view: "home", boardId: null, cardId: null };
     if (!(route.view === "page" && route.mode === "edit")) editSession = null;
   }
-  // In the preview build (window.KANBAN_PREVIEW) the route is kept in memory instead of the address bar.
+  // In the preview build (window.CAIRN_PREVIEW) the route is kept in memory instead of the address bar.
   var memHash = "";
   function getHash() { return PREVIEW ? memHash : location.hash; }
   function go(hash) {
@@ -369,7 +378,7 @@
     var app = $("#app");
     var board = route.view === "board" ? findBoard(route.boardId) : null;
     var docs = isDocsRoute();
-    document.title = board ? board.title + " | " + APP_NAME : docs ? docsTitle() : "Boards | " + APP_NAME;
+    document.title = board ? board.title + " | " + STACK_NAME : docs ? docsTitle() : "Boards | " + STACK_NAME;
     $("#nav-boards").classList.toggle("active", !docs);
     $("#nav-docs").classList.toggle("active", docs);
     document.body.classList.toggle("on-docs", docs);
@@ -507,7 +516,7 @@
         onclick: function () { board.starred = !board.starred; commit(); } }, board.starred ? "★" : "☆"),
       h("div", { class: "header-spacer" }),
       filter,
-      h("button", { class: "hbtn", title: "Open Docs", onclick: function () { go("#/docs"); } }, icon("doc"), "Docs"),
+      h("button", { class: "hbtn", title: "Open " + LOG_NAME + " (notes and docs)", onclick: function () { go("#/docs"); } }, icon("doc"), "Log"),
       h("button", { class: "hbtn", title: "Archived items", onclick: function (e) { archivedPopover(e.currentTarget, board); } },
         icon("archive"), "Archive"),
       h("button", { class: "hbtn icon", title: "Board menu", onclick: function (e) { boardMenu(e.currentTarget, board); } },
@@ -604,7 +613,7 @@
       title: worst === "overdue" ? "A task is overdue" : worst === "soon" ? "A task is due soon" : "Tasks done" },
       icon("check"), doneCt + "/" + total));
 
-    if (docCounts[c.id]) badges.appendChild(h("span", { class: "badge", title: "Docs pages about this card" }, icon("doc"), String(docCounts[c.id])));
+    if (docCounts[c.id]) badges.appendChild(h("span", { class: "badge", title: "Log pages about this card" }, icon("doc"), String(docCounts[c.id])));
     if (c.links.length) {
       if (isBlocked(c)) badges.appendChild(h("span", { class: "badge due-overdue", title: "Blocked by another card" }, icon("blocked"), "Blocked"));
       badges.appendChild(h("span", { class: "badge", title: "Linked cards" }, icon("link"), String(c.links.length)));
@@ -1180,7 +1189,7 @@
     side.appendChild(sbtn("clock", "Dates", function (e) { datesPopover(e.currentTarget, card); }));
     side.appendChild(sbtn("cover", "Cover", function (e) { coverPopover(e.currentTarget, card); }));
     side.appendChild(sbtn("link", "Link card", function (e) { linkPopover(e.currentTarget, card); }));
-    side.appendChild(sbtn("doc", "Docs page", function (e) { cardDocsPopover(e.currentTarget, card); }));
+    side.appendChild(sbtn("doc", "Log page", function (e) { cardDocsPopover(e.currentTarget, card); }));
     side.appendChild(h("h4", null, "Actions"));
     side.appendChild(sbtn("move", "Move", function (e) { movePopover(e.currentTarget, board, list, card); }));
     side.appendChild(sbtn("copy", "Copy", function (e) { copyPopover(e.currentTarget, board, list, card); }));
@@ -1629,10 +1638,10 @@
   }
 
   // ================================================================== DOCS (spaces and pages)
-  var MD = window.InBrowserMarkdown;
+  var MD = window.CairnMarkdown;
   var SPACE_COLORS = ["#0e7c74", "#3d5a80", "#b5651d", "#2e7d4f", "#a23b3b", "#6b4f9e", "#c0567f", "#2f8fae", "#5f6b69"];
   var MAX_HISTORY = 50;
-  var TREE_KEY = "inbrowser-kanban-tree";
+  var TREE_KEY = "cairn-tree";
 
   function findSpace(id) { return (state.spaces || []).filter(function (s) { return s.id === id; })[0] || null; }
   function findPage(id) { return (state.pages || []).filter(function (p) { return p.id === id; })[0] || null; }
@@ -1794,9 +1803,9 @@
   // ---------- docs rendering entry point
   function isDocsRoute() { return /^(docs|space|page|search|trash)$/.test(route.view); }
   function docsTitle() {
-    if (route.view === "page") { var p = findPage(route.pageId); return (p ? p.title : "Docs") + " | Docs"; }
-    if (route.view === "space" || route.view === "trash") { var s = findSpace(route.spaceId); return (s ? s.name : "Docs") + " | Docs"; }
-    return "Docs | " + APP_NAME;
+    if (route.view === "page") { var p = findPage(route.pageId); return (p ? p.title : LOG_NAME) + " | " + LOG_NAME; }
+    if (route.view === "space" || route.view === "trash") { var s = findSpace(route.spaceId); return (s ? s.name : LOG_NAME) + " | " + LOG_NAME; }
+    return LOG_NAME;
   }
   function renderDocs() {
     if (route.view === "docs") return docsHome();
@@ -1955,8 +1964,8 @@
     var archived = state.spaces.filter(function (s) { return s.archived; });
     return h("div", { class: "docs-home" }, h("div", { class: "home-inner" },
       h("div", { class: "docs-hero" },
-        h("h1", null, "Docs"),
-        h("p", { class: "muted" }, "Notes and documentation written in Markdown, side by side with your boards."),
+        h("h1", null, LOG_NAME),
+        h("p", { class: "muted" }, "Notes and documentation written in Markdown, side by side with your boards in " + STACK_NAME + "."),
         searchBox("", true)),
       h("div", { class: "docs-row" }, h("h2", null, "Spaces"), h("div", { class: "header-spacer" }),
         h("button", { class: "btn", title: "Open a share file a co-worker sent you", onclick: function (e) { importSharePicker(e.currentTarget, null); } }, icon("restore"), "Import shared docs")),
@@ -2359,7 +2368,7 @@
 
   // ---------- page editor
   var editorMode = "split";
-  try { editorMode = localStorage.getItem("inbrowser-kanban-editor") || "split"; } catch (e) {}
+  try { editorMode = localStorage.getItem("cairn-editor") || "split"; } catch (e) {}
   function pageEditor(space, page) {
     beginEdit(page);
     var titleIn = h("input", { class: "editor-title", value: page.title === "Untitled page" && !page.body ? "" : page.title, placeholder: "Page title", maxlength: 300 });
@@ -2515,7 +2524,7 @@
 
     var panes = h("div", { class: "editor-panes mode-" + editorMode }, h("div", { class: "editor-write" }, ta), preview);
     function setMode(m) {
-      editorMode = m; try { localStorage.setItem("inbrowser-kanban-editor", m); } catch (err) {}
+      editorMode = m; try { localStorage.setItem("cairn-editor", m); } catch (err) {}
       panes.className = "editor-panes mode-" + m;
       $all(".mode-btn", modeBox).forEach(function (b) { b.classList.toggle("active", b.dataset.mode === m); });
       if (m !== "preview") ta.focus();
@@ -2609,7 +2618,7 @@
   // ---------- sharing docs with another copy of the app
   // A share file holds a page, a page with the pages inside it, or a whole space, plus their pictures.
   // Pages keep a "shareId" so the same pages can later be updated in place instead of copied again.
-  var SHARE_KIND = "inbrowser-kanban-docs";
+  var SHARE_KIND = "inbrowser-kanban-docs";  // file format id: keep it so share files from older copies still import
   function shareKey(x) { return x.shareId || x.id; }
   function pageByShareKey(key) { return state.pages.filter(function (p) { return !p.deleted && shareKey(p) === key; })[0] || null; }
   function treeOrder(spaceId, parentId) {
@@ -2673,8 +2682,8 @@
       h("button", { class: "share-option", onclick: function () {
         var data = buildShare(space, pages());
         downloadBlob(name + ".docs.json", JSON.stringify(data, null, 1), "application/json");
-        closePopover(); toast("Share file downloaded. The other person uses Docs › Import shared docs.");
-      } }, icon("doc"), h("span", null, h("b", null, "Share file"), h("span", { class: "share-hint" }, "For a co-worker who also runs " + APP_NAME + ". They import it from Docs, and can import a newer copy later to update it."))),
+        closePopover(); toast("Share file downloaded. The other person uses Log › Import shared docs.");
+      } }, icon("doc"), h("span", null, h("b", null, "Share file"), h("span", { class: "share-hint" }, "For a co-worker who also runs " + APP_NAME + ". They import it from Log, and can import a newer copy later to update it."))),
       h("button", { class: "share-option", onclick: function () {
         downloadBlob(name + ".html", docsHtml(space, pages(), name), "text/html");
         closePopover(); toast("Web page downloaded. It opens in any browser.");
@@ -2742,7 +2751,7 @@
       "@media print{.side,.top{display:none}main{padding:0}.page{page-break-after:always;border:0}}\n</style></head><body id=\"top\"><div class=\"wrap\">" +
       "<nav class=\"side\"><div class=\"space\"><span class=\"badge\" style=\"background:" + esc(space.color) + "\">" + esc((space.name.trim()[0] || "?").toUpperCase()) + "</span>" + esc(space.name) + "</div>" + nav.join("") + "</nav>" +
       "<main>" + (whole ? "<div class=\"intro\"><h1>" + esc(space.name) + "</h1>" + (space.desc ? "<div class=\"md\">" + MD.render(space.desc, opts).html + "</div>" : "") + "</div>" : "") +
-      sections.join("") + "<div class=\"foot\">Exported from " + esc(APP_NAME) + " Docs on " + esc(fmtTime(Date.now())) + ".</div></main></div></body></html>\n";
+      sections.join("") + "<div class=\"foot\">Exported from " + esc(LOG_NAME) + " on " + esc(fmtTime(Date.now())) + ".</div></main></div></body></html>\n";
   }
 
   // ---------- importing a share file
@@ -2755,7 +2764,7 @@
         var data = null;
         try { data = JSON.parse(r.result); } catch (e) { data = null; }
         if (data && Array.isArray(data.boards)) { alert("That is a full backup of boards. Use the board menu › Import boards from JSON instead."); return; }
-        if (!data || data.kind !== SHARE_KIND || !Array.isArray(data.pages) || !data.space) { alert("That file is not a Docs share file."); return; }
+        if (!data || data.kind !== SHARE_KIND || !Array.isArray(data.pages) || !data.space) { alert("That file is not a " + LOG_NAME + " share file."); return; }
         importShareDialog(anchor, data, targetSpace);
       };
       r.readAsText(f);
@@ -2856,7 +2865,7 @@
     var pages = pagesForCard(card.id);
     if (!pages.length) return null;
     return h("div", { class: "section" },
-      h("div", { class: "section-head" }, h("div", { class: "sec-icon", html: ICONS.doc }), h("h3", null, "Docs pages"),
+      h("div", { class: "section-head" }, h("div", { class: "sec-icon", html: ICONS.doc }), h("h3", null, "Log pages"),
         h("button", { class: "btn", onclick: function (e) { cardDocsPopover(e.currentTarget, card); } }, "Add page")),
       h("div", { class: "section-body" }, pages.map(function (p) {
         var s = findSpace(p.spaceId), explicit = p.cardIds.indexOf(card.id) >= 0;
@@ -2886,7 +2895,7 @@
       });
     }
     q.addEventListener("input", draw); draw();
-    openPopover(anchor, "Docs page", h("div", null,
+    openPopover(anchor, "Log page", h("div", null,
       h("label", { class: "field-label", style: { marginTop: 0 } }, "Write a new page for this card"),
       spaces.length ? spaceSel : null,
       h("button", { class: "btn-primary", style: { width: "100%", justifyContent: "center", marginTop: "6px" }, onclick: function () {
@@ -2902,24 +2911,24 @@
 
   // ---------- starter content
   function starterDocs(welcomeCard, boardId) {
-    var s = { id: uid(), name: "Getting started", color: SPACE_COLORS[0], desc: "Start here. These pages show what Docs can do. Change them or delete them whenever you like.", created: Date.now(), archived: false };
+    var s = { id: uid(), name: "Getting started", color: SPACE_COLORS[0], desc: "Start here. These pages show what Cairn Log can do. Change them or delete them whenever you like.", created: Date.now(), archived: false };
     var now = Date.now();
     function pg(title, body, parentId) {
       return { id: uid(), spaceId: s.id, parentId: parentId || null, title: title, body: body, created: now, updated: now, cardIds: [], history: [], deleted: 0 };
     }
     var cardLine = welcomeCard ? "- This page is linked to the card [" + welcomeCard.title + "](#/b/" + boardId + "/c/" + welcomeCard.id + "). Open that card and you will see this page listed on it.\n" : "";
-    var welcome = pg("Welcome to Docs",
-      "Docs is where your notes and documentation live, right next to your boards. Everything is written in **Markdown** and saved in the same data file as your boards.\n\n" +
+    var welcome = pg("Welcome to Cairn Log",
+      "Cairn Log is where your notes and documentation live, right next to your boards in Cairn Stack. Everything is written in **Markdown** and saved in the same data file as your boards.\n\n" +
       "[TOC]\n\n## Spaces and pages\n\n- A **space** holds a set of pages, for example one per team or project.\n- Pages can sit **inside other pages**. Drag pages in the left-hand tree to reorder them or nest them.\n- Every page keeps its **history**, so you can compare or restore an earlier version.\n\n" +
       "## Writing\n\nClick **Edit** (or press **E**) to change a page. You type Markdown on the left and see the result on the right. It saves as you type.\n\n" +
       "> [!TIP]\n> Paste a screenshot straight into the editor to add a picture.\n\n" +
       "## Linking to your boards\n\n" + cardLine +
       "- In the editor, the card button adds a link to any card. The link shows which list the card is in, and is crossed out once it is done.\n" +
-      "- On a card, **Docs page** creates a page for that card or links an existing one.\n\n" +
+      "- On a card, **Log page** creates a page for that card or links an existing one.\n\n" +
       "## Try it\n\n- [x] Open this page\n- [ ] Tick this box (it saves straight away)\n- [ ] Read the [[Markdown guide]]\n- [ ] Create your own space from **All spaces**\n");
     var guide = pg("Markdown guide",
       "A quick reference. The left column is what you type, the right is what you get.\n\n" +
-      "| You type | You get |\n| --- | --- |\n| `**bold**` | **bold** |\n| `*italic*` | *italic* |\n| `~~struck~~` | ~~struck~~ |\n| `` `code` `` | `code` |\n| `[link](https://example.com)` | [link](https://example.com) |\n| `[[Welcome to Docs]]` | [[Welcome to Docs]] |\n\n" +
+      "| You type | You get |\n| --- | --- |\n| `**bold**` | **bold** |\n| `*italic*` | *italic* |\n| `~~struck~~` | ~~struck~~ |\n| `` `code` `` | `code` |\n| `[link](https://example.com)` | [link](https://example.com) |\n| `[[Welcome to Cairn Log]]` | [[Welcome to Cairn Log]] |\n\n" +
       "## Headings\n\n```\n# Biggest heading\n## Section heading\n### Smaller heading\n```\n\n" +
       "## Lists\n\n```\n- Bullet\n  - Indented bullet\n1. Numbered\n- [ ] Task to do\n- [x] Task done\n```\n\n- Bullet\n  - Indented bullet\n1. Numbered\n\n- [ ] Task to do\n- [x] Task done\n\n" +
       "## Callout boxes\n\n```\n> [!NOTE]\n> Useful information.\n```\n\n> [!NOTE]\n> Useful information.\n\n> [!WARNING]\n> Something to be careful about.\n\n" +
@@ -2934,7 +2943,7 @@
   }
 
   // ---------- light / dark theme
-  var THEME_KEY = "inbrowser-kanban-theme";
+  var THEME_KEY = "cairn-theme";
   var ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
   var ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
   function isDark() { return document.documentElement.classList.contains("dark"); }
