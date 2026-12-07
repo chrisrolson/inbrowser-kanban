@@ -705,3 +705,18 @@ input.space-name-input { font-size: 26px; font-weight: 700; padding: 2px 8px; bo
   html, body, #app, .docs, .docs-main { height: auto !important; overflow: visible !important; display: block !important; background: #fff !important; color: #000; }
   .doc-page { max-width: none; padding: 0; }
 }
+
+/* sharing */
+.share-option { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 10px; margin: 0 0 8px; }
+.share-option:hover { border-color: var(--accent); background: var(--hover); }
+.share-option > .ico { color: var(--accent); margin-top: 2px; }
+.share-option > span { display: flex; flex-direction: column; }
+.share-hint { font-size: 12px; color: var(--text-faint); line-height: 1.4; }
+.share-scope { margin: 0 0 10px; }
+.share-scope label { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+.share-scope input { margin-top: 3px; accent-color: var(--accent); }
+.share-scope .muted { margin: 0 0 4px; }
+.share-summary { margin: 0 0 10px; }
+.docs-row { display: flex; align-items: center; gap: 8px; }
+.docs-row h2 { margin: 28px 0 12px; }
+.md span.wiki-link.missing { color: var(--text-subtle); border-bottom: 1px dashed currentColor; }

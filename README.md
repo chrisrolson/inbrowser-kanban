@@ -79,8 +79,18 @@ Click **Docs** in the top bar (or the **Docs** button on any board) to switch fr
   *earlier versions* under the page title to compare a version with the current text and restore it.
 - **Search** (left-hand box or Docs home) looks through all pages and cards.
 - **Trash:** deleted pages go to the space's Trash, where you can restore them.
-- **Export:** the page `...` menu downloads a page as a `.md` file or prints it (choose
-  *Save as PDF* in the print window); the space menu downloads every page in the space.
+- **Share:** the **Share** button on a page (or on a space's overview) offers:
+  - **Share file** for a co-worker who also runs this app: one `.docs.json` file holding the
+    page, the page and the pages inside it, or the whole space, with its pictures. Send it by
+    email or Teams. They click **Import shared docs** on the Docs home page (or in a space's `...`
+    menu) and pick where the pages go. If they import a newer share file of the same pages later,
+    they can **update** their pages (the old text stays in each page's history, and new pages
+    are added) or keep a **separate copy**. Links to cards become `[[card:Title]]`, which
+    finds a card with the same title in their boards, if there is one.
+  - **Web page (.html)**: one file anyone can open in a browser to read or print, with a page list
+    on the left. No app needed.
+  - **Markdown (.md)** for other tools.
+- **Print:** the page `...` menu prints a page (choose *Save as PDF* in the print window).
   **Export everything (backup)** on a board menu includes all docs.
 
 Supported Markdown: `#` headings, `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, links, bare
