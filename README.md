@@ -1,6 +1,6 @@
-# Kanban Board (runs in your browser)
+# InBrowser Kanban (runs in your browser)
 
-A Trello-style board that runs entirely on your own computer. It uses only Python 3's
+A Kanban board (boards, lists and cards) that runs entirely on your own computer. It uses only Python 3's
 standard library: nothing to install, no internet, no licenses.
 
 ## Start it
@@ -32,6 +32,10 @@ The board is only reachable from this computer (it listens on 127.0.0.1).
 
 - **Boards:** home page shows all boards. Create, star, rename (click the title), change
   background, copy or close a board from the `...` menu.
+- **Backgrounds:** pick a colour, or **Upload a picture…** from your computer. Pictures are
+  shrunk to screen size and saved inside your board data (so they are in backups and exports too).
+- **Dark mode:** the moon / sun button at the top right switches between light and dark.
+  Your choice is remembered in that browser.
 - **Lists:** "Add another list" on the right. Click a list title to rename it. Drag a list
   by its header to move it. The `...` on a list lets you copy, sort, move all cards, or archive.
 - **Cards:** "+ Add a card" at the bottom of a list (Enter adds, keeps the box open for the

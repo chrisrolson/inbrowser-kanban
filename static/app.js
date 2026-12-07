@@ -3,24 +3,36 @@
   "use strict";
 
   // ------------------------------------------------------------------ constants
+  // Colours are this app's own palette (label keys stay the same so saved boards keep working).
   var LABEL_COLORS = [
-    { key: "green", hex: "#4bce97" }, { key: "yellow", hex: "#f5cd47" }, { key: "orange", hex: "#fea362" },
-    { key: "red", hex: "#f87168" }, { key: "purple", hex: "#9f8fef" }, { key: "blue", hex: "#579dff" },
-    { key: "sky", hex: "#6cc3e0" }, { key: "lime", hex: "#94c748" }, { key: "pink", hex: "#e774bb" },
-    { key: "gray", hex: "#8590a2" },
-    { key: "green-dark", hex: "#1f845a" }, { key: "yellow-dark", hex: "#946f00" }, { key: "orange-dark", hex: "#c25100" },
-    { key: "red-dark", hex: "#c9372c" }, { key: "purple-dark", hex: "#6e5dc6" }, { key: "blue-dark", hex: "#0c66e4" },
-    { key: "sky-dark", hex: "#227d9b" }, { key: "lime-dark", hex: "#5b7f24" }, { key: "pink-dark", hex: "#ae4787" },
-    { key: "gray-dark", hex: "#626f86" }
+    { key: "green", hex: "#6cc788" }, { key: "yellow", hex: "#f0d264" }, { key: "orange", hex: "#f5a15b" },
+    { key: "red", hex: "#ef7a6f" }, { key: "purple", hex: "#a996e8" }, { key: "blue", hex: "#6fa8f0" },
+    { key: "sky", hex: "#74cfd6" }, { key: "lime", hex: "#a8cc5a" }, { key: "pink", hex: "#ee8fc3" },
+    { key: "gray", hex: "#9aa4a0" },
+    { key: "green-dark", hex: "#2e8a57" }, { key: "yellow-dark", hex: "#8f6d0f" }, { key: "orange-dark", hex: "#b8581a" },
+    { key: "red-dark", hex: "#be3a30" }, { key: "purple-dark", hex: "#6a54b8" }, { key: "blue-dark", hex: "#2f6fcf" },
+    { key: "sky-dark", hex: "#1d8590" }, { key: "lime-dark", hex: "#5f8a28" }, { key: "pink-dark", hex: "#a8487f" },
+    { key: "gray-dark", hex: "#5e6b67" }
   ];
   var BACKGROUNDS = [
+    "#0e7c74", "#3d5a80", "#b5651d", "#2e7d4f", "#a23b3b", "#6b4f9e", "#c0567f", "#2f8fae", "#5f6b69",
+    "linear-gradient(135deg,#0e7c74,#0b3d3a)", "linear-gradient(135deg,#6b4f9e,#ee8fc3)",
+    "linear-gradient(135deg,#2e7d4f,#3aa874 50%,#a8cc5a)", "linear-gradient(135deg,#b8581a,#ef7a6f)",
+    "linear-gradient(135deg,#1e3a5f,#1d8590)", "linear-gradient(135deg,#1e2a2a,#4b5856)",
+    "linear-gradient(135deg,#a8487f,#5a48a6)"
+  ];
+  var COVER_COLORS = ["#6cc788", "#f0d264", "#f5a15b", "#ef7a6f", "#a996e8", "#6fa8f0", "#74cfd6", "#a8cc5a", "#ee8fc3", "#9aa4a0"];
+  // Boards and covers saved by earlier versions used older colour values; map them onto the current palette.
+  var OLD_BACKGROUNDS = [
     "#0079bf", "#d29034", "#519839", "#b04632", "#89609e", "#cd5a91", "#4bbf6b", "#00aecc", "#838c91",
     "linear-gradient(135deg,#0c66e4,#09326c)", "linear-gradient(135deg,#6e5dc6,#e774bb)",
     "linear-gradient(135deg,#1f845a,#22a06b 50%,#94c748)", "linear-gradient(135deg,#c25100,#f87168)",
     "linear-gradient(135deg,#09326c,#227d9b)", "linear-gradient(135deg,#172b4d,#44546f)",
     "linear-gradient(135deg,#ae4787,#5e4db2)"
   ];
-  var COVER_COLORS = ["#4bce97", "#f5cd47", "#fea362", "#f87168", "#9f8fef", "#579dff", "#6cc3e0", "#94c748", "#e774bb", "#8590a2"];
+  var OLD_COVERS = ["#4bce97", "#f5cd47", "#fea362", "#f87168", "#9f8fef", "#579dff", "#6cc3e0", "#94c748", "#e774bb", "#8590a2"];
+  function migrateColor(v, olds, news) { var i = olds.indexOf(v); return i >= 0 ? news[i] : v; }
+  function colorName(key) { return key.replace("sky", "teal").replace("-dark", " (dark)"); }
 
   var ICONS = {
     desc: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16v2H4zm0 4h16v2H4zm0 4h16v2H4zm0 4h10v2H4z"/></svg>',
@@ -83,7 +95,7 @@
   }
   function labelHex(color) {
     for (var i = 0; i < LABEL_COLORS.length; i++) if (LABEL_COLORS[i].key === color) return LABEL_COLORS[i].hex;
-    return color || "#8590a2";
+    return color || "#9aa4a0";
   }
   function isDarkLabel(color) { return /-dark$/.test(color); }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -123,6 +135,7 @@
 
   // ------------------------------------------------------------------ data
   var state = null;
+  var APP_NAME = "InBrowser Kanban";
   var PREVIEW = !!window.KANBAN_PREVIEW;
   var useLocal = PREVIEW;  // true when the page was opened without the Python server
   var LS_KEY = "inbrowser-kanban-data";
@@ -160,7 +173,7 @@
       { id: uid(), text: "Tick a task", done: false, due: dStr, note: "Tasks can have their own due date and notes." },
       { id: uid(), text: "Add your own task", done: false, due: "", note: "" }] }];
     c4.labels = [b.labels[3].id];
-    var c5 = newCard("Everything saves automatically to kanban_data.json"); c5.cover = "#4bce97";
+    var c5 = newCard("Everything saves automatically to kanban_data.json"); c5.cover = "#6cc788";
     c1.links = [{ cardId: c4.id, type: "relates" }]; c4.links = [{ cardId: c1.id, type: "relates" }];
     todo.cards = [c1, c2, c3]; doing.cards = [c4]; done.cards = [c5];
     return { version: 1, boards: [b] };
@@ -169,7 +182,7 @@
     if (!data || !Array.isArray(data.boards)) return sampleData();
     data.version = data.version || 1;
     data.boards.forEach(function (b) {
-      b.id = b.id || uid(); b.title = b.title || "Untitled board"; b.bg = b.bg || BACKGROUNDS[0];
+      b.id = b.id || uid(); b.title = b.title || "Untitled board"; b.bg = migrateColor(b.bg || BACKGROUNDS[0], OLD_BACKGROUNDS, BACKGROUNDS); b.bgImage = b.bgImage || "";
       b.labels = Array.isArray(b.labels) ? b.labels : defaultLabels();
       b.lists = Array.isArray(b.lists) ? b.lists : [];
       b.lists.forEach(function (l) {
@@ -183,7 +196,7 @@
             cl.items.forEach(function (it) { it.due = it.due || ""; it.note = it.note || ""; it.done = !!it.done; });
           });
           c.comments = Array.isArray(c.comments) ? c.comments : [];
-          c.due = c.due || ""; c.dueComplete = !!c.dueComplete; c.cover = c.cover || "";
+          c.due = c.due || ""; c.dueComplete = !!c.dueComplete; c.cover = migrateColor(c.cover || "", OLD_COVERS, COVER_COLORS);
           delete c.parentId; c.links = Array.isArray(c.links) ? c.links : [];
         });
       });
@@ -270,7 +283,7 @@
     if (PREVIEW) { setStatus("Preview \u2013 changes are not saved"); return; }
     if (useLocal) {
       try { localStorage.setItem(LS_KEY, JSON.stringify(state)); setStatus("Saved in this browser only"); }
-      catch (e) { setStatus("Could not save!", true); }
+      catch (e) { setStatus("Could not save – browser storage is full. Start the app with server.py to save pictures.", true); }
       return;
     }
     if (saving) { pendingSave = true; return; }
@@ -280,7 +293,7 @@
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function () { setStatus("All changes saved"); })
       .catch(function () {
-        setStatus("Not saved – is the Kanban window still running?", true);
+        setStatus("Not saved – is the " + APP_NAME + " window still running?", true);
         try { localStorage.setItem(LS_KEY + "-unsaved", body); } catch (e) {}
       })
       .then(function () {
@@ -322,17 +335,17 @@
   function render() {
     var app = $("#app");
     var board = route.view === "board" ? findBoard(route.boardId) : null;
-    document.title = board ? board.title + " | Kanban" : "Boards | Kanban";
+    document.title = board ? board.title + " | " + APP_NAME : "Boards | " + APP_NAME;
     if (board) {
       document.body.classList.add("on-board");
-      document.body.style.background = board.bg;
+      document.body.style.background = bgCss(board);
       var keep = captureScroll();
       app.innerHTML = "";
       app.appendChild(renderBoard(board));
       restoreScroll(keep);
     } else {
       document.body.classList.remove("on-board");
-      document.body.style.background = "#fff";
+      document.body.style.background = "";
       app.innerHTML = "";
       app.appendChild(renderHome());
     }
@@ -353,7 +366,7 @@
     var boards = state.boards.filter(function (b) { return !b.archived; });
     var starred = boards.filter(function (b) { return b.starred; });
     function tile(b) {
-      return h("button", { class: "board-tile", style: { background: b.bg }, onclick: function () { go("#/b/" + b.id); } },
+      return h("button", { class: "board-tile", style: { background: bgCss(b) }, onclick: function () { go("#/b/" + b.id); } },
         h("span", null, b.title),
         h("span", { class: "tile-star" + (b.starred ? " on" : ""), title: b.starred ? "Unstar" : "Star",
           onclick: function (e) { e.stopPropagation(); b.starred = !b.starred; commit(); } }, b.starred ? "★" : "☆"));
@@ -370,23 +383,15 @@
     ));
   }
   function createBoardPopover(anchor) {
-    var bg = BACKGROUNDS[0];
+    var pick = { bg: BACKGROUNDS[0], bgImage: "" };
     var input = h("input", { class: "text-input", placeholder: "Board title", maxlength: 200 });
     var create = h("button", { class: "btn-primary", disabled: true, onclick: submit }, "Create");
-    var grid = h("div", { class: "bg-grid" });
-    function drawGrid() {
-      grid.innerHTML = "";
-      BACKGROUNDS.forEach(function (c) {
-        grid.appendChild(h("button", { class: c === bg ? "sel" : "", style: { background: c }, title: "Background",
-          onclick: function () { bg = c; drawGrid(); } }));
-      });
-    }
-    drawGrid();
+    var grid = bgPicker(pick, function () {});
     input.addEventListener("input", function () { create.disabled = !input.value.trim(); });
     input.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
     function submit() {
       var t = input.value.trim(); if (!t) return;
-      var b = newBoard(t, bg); state.boards.push(b); closePopover(); scheduleSave(); go("#/b/" + b.id);
+      var b = newBoard(t, pick.bg); b.bgImage = pick.bgImage; state.boards.push(b); closePopover(); scheduleSave(); go("#/b/" + b.id);
     }
     openPopover(anchor, "Create board", h("div", null,
       h("label", { class: "field-label" }, "Background"), grid,
@@ -552,7 +557,7 @@
       onclick: function (e) { e.stopPropagation(); board.labelsCollapsed = !board.labelsCollapsed; commit(); },
       title: "Click to show or hide label names" },
       labels.map(function (l) {
-        return h("span", { class: "card-label", style: { background: labelHex(l.color), color: isDarkLabel(l.color) ? "#fff" : "" }, title: l.name || l.color }, l.name || "");
+        return h("span", { class: "card-label", style: { background: labelHex(l.color), color: isDarkLabel(l.color) ? "#fff" : "" }, title: l.name || colorName(l.color) }, l.name || "");
       })) : null;
 
     var el = h("div", { class: "card", "data-card-id": c.id },
@@ -660,12 +665,7 @@
         } }, "Close board"));
     }
     function bgMenu() {
-      var grid = h("div", { class: "bg-grid" });
-      BACKGROUNDS.forEach(function (c) {
-        grid.appendChild(h("button", { class: c === board.bg ? "sel" : "", style: { background: c },
-          onclick: function () { board.bg = c; commit(); show(bgMenu()); } }));
-      });
-      return grid;
+      return bgPicker({ bg: board.bg, bgImage: board.bgImage || "" }, function (bg, img) { board.bg = bg; board.bgImage = img; commit(); });
     }
     show(main());
     openPopover(anchor, "Menu", body);
@@ -691,7 +691,7 @@
             state.boards.push(b); n++;
           });
           closePopover(); commit(); toast(n + " board(s) imported.");
-        } catch (e) { alert("That file is not a valid Kanban export."); }
+        } catch (e) { alert("That file is not a valid " + APP_NAME + " export."); }
       };
       r.readAsText(f);
     });
@@ -1038,7 +1038,7 @@
       descBody.appendChild(h("div", { class: "composer-actions" },
         h("button", { class: "btn-primary", onclick: saveDesc }, "Save"),
         h("button", { class: "btn subtle", onclick: function () { descEditing = false; refreshModalOnly(); } }, "Cancel"),
-        h("span", { class: "muted", style: { fontSize: "12px", color: "#626f86", marginLeft: "8px" } }, "Ctrl+Enter to save")));
+        h("span", { class: "muted", style: { fontSize: "12px", color: "var(--text-faint)", marginLeft: "8px" } }, "Ctrl+Enter to save")));
       setTimeout(function () { dta.focus(); dta.setSelectionRange(dta.value.length, dta.value.length); }, 0);
     } else if (card.desc) {
       descBody.appendChild(h("div", { class: "desc-view", title: "Click to edit", onclick: function (e) {
@@ -1334,12 +1334,12 @@
         preview.textContent = name.value;
         grid.innerHTML = "";
         LABEL_COLORS.forEach(function (c) {
-          grid.appendChild(h("button", { class: c.key === color ? "sel" : "", style: { background: c.hex }, title: c.key, onclick: function () { color = c.key; draw(); } }));
+          grid.appendChild(h("button", { class: c.key === color ? "sel" : "", style: { background: c.hex }, title: colorName(c.key), onclick: function () { color = c.key; draw(); } }));
         });
       }
       name.addEventListener("input", draw);
       draw();
-      body.appendChild(h("div", { style: { background: "#f7f8f9", padding: "24px 16px", margin: "0 -12px 8px" } }, preview));
+      body.appendChild(h("div", { style: { background: "var(--surface-sunken)", padding: "24px 16px", margin: "0 -12px 8px" } }, preview));
       body.appendChild(h("label", { class: "field-label" }, "Title")); body.appendChild(name);
       body.appendChild(h("label", { class: "field-label" }, "Select a color")); body.appendChild(grid);
       body.appendChild(h("div", { class: "actions", style: { justifyContent: "space-between" } },
@@ -1491,7 +1491,93 @@
       } }, "Create card"))));
   }
 
+
+  // ---------- board backgrounds (colour, gradient or picture)
+  function bgCss(b) {
+    if (b.bgImage) return 'url("' + b.bgImage.replace(/"/g, "%22") + '") center / cover no-repeat ' + (/^#/.test(b.bg) ? b.bg : "#3d4a48");
+    return b.bg;
+  }
+  // Shrinks a picture to at most 1920px wide and returns it as a JPEG data URL, so it can live inside the saved data.
+  function loadPicture(file, done) {
+    if (!file || !/^image\//.test(file.type)) { alert("Please choose a picture file (JPG, PNG, GIF, WebP or BMP)."); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var scale = Math.min(1, 1920 / img.width, 1200 / img.height);
+        var w = Math.max(1, Math.round(img.width * scale)), hgt = Math.max(1, Math.round(img.height * scale));
+        var cv = document.createElement("canvas"); cv.width = w; cv.height = hgt;
+        var ctx = cv.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, hgt);
+        // Average colour of the picture, used behind it while it loads.
+        var px = document.createElement("canvas"); px.width = px.height = 1;
+        var pctx = px.getContext("2d"); pctx.drawImage(cv, 0, 0, 1, 1);
+        var d = pctx.getImageData(0, 0, 1, 1).data;
+        var avg = "#" + [d[0], d[1], d[2]].map(function (n) { return (n < 16 ? "0" : "") + n.toString(16); }).join("");
+        done(cv.toDataURL("image/jpeg", 0.82), avg);
+      };
+      img.onerror = function () { alert("That picture could not be opened. Try a JPG or PNG file."); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+  function usedPictures() {
+    var seen = {}, out = [];
+    state.boards.forEach(function (b) { if (b.bgImage && !seen[b.bgImage]) { seen[b.bgImage] = 1; out.push({ img: b.bgImage, bg: b.bg }); } });
+    return out;
+  }
+  // cur = { bg, bgImage }; onPick(bg, bgImage) is called with the new choice.
+  function bgPicker(cur, onPick) {
+    var wrap = h("div");
+    function draw() {
+      wrap.innerHTML = "";
+      var pics = usedPictures();
+      wrap.appendChild(h("div", { class: "bg-section" }, "Pictures"));
+      if (pics.length) {
+        wrap.appendChild(h("div", { class: "bg-grid" }, pics.map(function (p) {
+          return h("button", { class: "pic" + (cur.bgImage === p.img ? " sel" : ""), title: "Picture",
+            style: { background: 'url("' + p.img + '")' }, onclick: function () { cur.bgImage = p.img; cur.bg = p.bg; onPick(cur.bg, cur.bgImage); draw(); } });
+        })));
+      }
+      var file = h("input", { type: "file", accept: "image/*", style: { display: "none" } });
+      file.addEventListener("change", function () {
+        loadPicture(file.files[0], function (url, avg) { cur.bgImage = url; cur.bg = avg; onPick(cur.bg, cur.bgImage); draw(); });
+      });
+      wrap.appendChild(file);
+      wrap.appendChild(h("button", { class: "btn bg-upload", onclick: function () { file.click(); } }, "Upload a picture…"));
+      wrap.appendChild(h("div", { class: "bg-note" }, "Pictures from your computer are saved with your boards."));
+      wrap.appendChild(h("div", { class: "bg-section" }, "Colors"));
+      wrap.appendChild(h("div", { class: "bg-grid" }, BACKGROUNDS.map(function (c) {
+        return h("button", { class: !cur.bgImage && c === cur.bg ? "sel" : "", style: { background: c }, title: "Background",
+          onclick: function () { cur.bg = c; cur.bgImage = ""; onPick(cur.bg, cur.bgImage); draw(); } });
+      })));
+    }
+    draw();
+    return wrap;
+  }
+
+  // ---------- light / dark theme
+  var THEME_KEY = "inbrowser-kanban-theme";
+  var ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+  var ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  function isDark() { return document.documentElement.classList.contains("dark"); }
+  function applyTheme(dark) {
+    document.documentElement.classList.toggle("dark", dark);
+    var btn = $("#theme-btn");
+    if (btn) { btn.innerHTML = dark ? ICON_SUN : ICON_MOON; btn.title = dark ? "Switch to light mode" : "Switch to dark mode"; }
+  }
+
   // ------------------------------------------------------------------ startup
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (e) {}
+    var dark = saved ? saved === "dark" : !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    applyTheme(dark);
+    $("#theme-btn").addEventListener("click", function () {
+      var d = !isDark(); applyTheme(d);
+      try { localStorage.setItem(THEME_KEY, d ? "dark" : "light"); } catch (e) {}
+    });
+  })();
   $("#home-btn").addEventListener("click", function () { go("#/"); });
 
   function start(data) {

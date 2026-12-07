@@ -1,5 +1,5 @@
 @echo off
-title Kanban Board - keep this window open
+title InBrowser Kanban - keep this window open
 cd /d "%~dp0"
 where py >nul 2>nul
 if %errorlevel%==0 (
