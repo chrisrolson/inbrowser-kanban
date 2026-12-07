@@ -3,18 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kanban</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230c66e4'/%3E%3Crect x='3' y='3' width='4' height='9' rx='1' fill='white'/%3E%3Crect x='9' y='3' width='4' height='6' rx='1' fill='white'/%3E%3C/svg%3E">
+<title>InBrowser Kanban</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%230e7c74'/%3E%3Crect x='6' y='8' width='11' height='4' rx='2' fill='white'/%3E%3Crect x='10.5' y='14' width='11' height='4' rx='2' fill='white'/%3E%3Crect x='15' y='20' width='11' height='4' rx='2' fill='white' opacity='.75'/%3E%3C/svg%3E">
+<script>
+  // Apply the saved light/dark choice before the page paints.
+  try { var t = localStorage.getItem("inbrowser-kanban-theme");
+    if (t === "dark" || (!t && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.className = "dark";
+  } catch (e) {}
+</script>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header id="topbar">
   <button id="home-btn" class="topbar-logo" title="All boards">
-    <span class="logo-mark"><i></i><i></i></span>
-    <span>Kanban</span>
+    <span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle class="lm-bg" cx="16" cy="16" r="16"/><rect x="6" y="8" width="11" height="4" rx="2" fill="#fff"/><rect x="10.5" y="14" width="11" height="4" rx="2" fill="#fff"/><rect x="15" y="20" width="11" height="4" rx="2" fill="#fff" opacity=".75"/></svg></span>
+    <span>InBrowser Kanban</span>
   </button>
   <div class="topbar-spacer"></div>
   <span id="save-status" class="save-status"></span>
+  <button id="theme-btn" class="theme-btn" title="Switch to dark mode"></button>
 </header>
 <main id="app"></main>
 <div id="modal-root"></div>

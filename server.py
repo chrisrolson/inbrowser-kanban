@@ -163,7 +163,7 @@ def main():
 
     url = "http://127.0.0.1:%d/" % port
     print("=" * 60)
-    print(" Kanban board is running at  %s" % url)
+    print(" InBrowser Kanban is running at  %s" % url)
     print(" Data file: %s" % DATA_FILE)
     print(" Keep this window open while you use the board.")
     print(" Press Ctrl+C (or close this window) to stop.")
