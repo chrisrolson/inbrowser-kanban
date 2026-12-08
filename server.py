@@ -13,9 +13,11 @@ import argparse
 import datetime
 import json
 import os
+import re
 import shutil
 import sys
 import threading
+import time
 import webbrowser
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -25,11 +27,18 @@ STATIC_DIR = os.path.join(APP_DIR, "static")
 DEFAULT_DATA = os.path.join(APP_DIR, "cairn_data.json")
 LEGACY_DATA = os.path.join(APP_DIR, "kanban_data.json")  # name used before the Cairn rename
 MAX_BACKUPS = 20
+MAX_RESTORE_POINTS = 5
+MAX_FOLDER_COPIES = 14   # daily copies kept in the "other folder" (OneDrive, network drive...)
+COPY_EVERY = 300         # seconds: at most one copy to the other folder every 5 minutes
+BACKUP_NAME = re.compile(r"^cairn_(data|before_restore)_[0-9_\-]+\.json$")
 MAX_BODY = 50 * 1024 * 1024  # 50 MB is far more than any board needs
 
 _lock = threading.Lock()
 DATA_FILE = DEFAULT_DATA
 BACKUP_DIR = os.path.join(APP_DIR, "backups")
+SETTINGS_FILE = os.path.join(APP_DIR, "cairn_settings.json")
+# State of the copy to another folder, shown on the Backup page.
+_copy = {"last": 0, "pending": False, "error": "", "file": ""}
 
 
 def load_data():
@@ -59,6 +68,102 @@ def make_backup():
                 pass
 
 
+def prune(prefix, keep, folder):
+    names = sorted(n for n in os.listdir(folder) if n.startswith(prefix) and n.endswith(".json"))
+    for old in names[:-keep] if keep else []:
+        try:
+            os.remove(os.path.join(folder, old))
+        except OSError:
+            pass
+
+
+def make_restore_point():
+    """Copy the current data aside before a restore replaces it."""
+    if not os.path.exists(DATA_FILE):
+        return ""
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    name = "cairn_before_restore_%s.json" % datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    shutil.copy2(DATA_FILE, os.path.join(BACKUP_DIR, name))
+    prune("cairn_before_restore_", MAX_RESTORE_POINTS, BACKUP_DIR)
+    return name
+
+
+def list_backups():
+    if not os.path.isdir(BACKUP_DIR):
+        return []
+    out = []
+    for n in os.listdir(BACKUP_DIR):
+        if BACKUP_NAME.match(n):
+            st = os.stat(os.path.join(BACKUP_DIR, n))
+            out.append({"name": n, "size": st.st_size, "mtime": int(st.st_mtime * 1000),
+                        "kind": "before-restore" if "before_restore" in n else "hourly"})
+    out.sort(key=lambda b: b["mtime"], reverse=True)
+    return out
+
+
+def load_settings():
+    try:
+        with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+            obj = json.load(f)
+        return obj if isinstance(obj, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings(obj):
+    tmp = SETTINGS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=1)
+    os.replace(tmp, SETTINGS_FILE)
+
+
+def copy_to_folder():
+    """Copy the data file into the chosen other folder (one file per day, newest wins)."""
+    with _lock:
+        _copy["pending"] = False
+        folder = load_settings().get("copy_dir", "")
+        if not folder or not os.path.exists(DATA_FILE):
+            return
+        try:
+            target = os.path.join(folder, "cairn_data_%s.json" % datetime.date.today().isoformat())
+            tmp = target + ".tmp"
+            shutil.copyfile(DATA_FILE, tmp)
+            os.replace(tmp, target)
+            prune("cairn_data_", MAX_FOLDER_COPIES, folder)
+            _copy.update(last=int(time.time() * 1000), error="", file=target)
+        except OSError as e:
+            _copy["error"] = "Could not copy to %s: %s" % (folder, e.strerror or e)
+
+
+def schedule_copy():
+    """Called after each save: copies soon, but not more than once every few minutes."""
+    if _copy["pending"] or not load_settings().get("copy_dir"):
+        return
+    _copy["pending"] = True
+    wait = max(0.0, _copy["last"] / 1000.0 + COPY_EVERY - time.time())
+    t = threading.Timer(wait, copy_to_folder)
+    t.daemon = True
+    t.start()
+
+
+def check_folder(path):
+    """Return an error message, or "" if Cairn can write copies into this folder."""
+    if not os.path.isabs(path):
+        return "Use the full path of the folder, for example C:\\Users\\you\\OneDrive\\Cairn backups"
+    if not os.path.isdir(path):
+        return "That folder does not exist. Create it first, then try again."
+    test = os.path.join(path, ".cairn_write_test")
+    try:
+        with open(test, "w") as f:
+            f.write("ok")
+        os.remove(test)
+    except OSError:
+        return "Cairn cannot write to that folder."
+    if os.path.abspath(path) == os.path.abspath(os.path.dirname(DATA_FILE)):
+        return "Pick a different folder from the one Cairn runs in, so a lost laptop does not take both."
+    return ""
+
+
 def save_data(obj):
     make_backup()
     tmp = DATA_FILE + ".tmp"
@@ -67,6 +172,7 @@ def save_data(obj):
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, DATA_FILE)  # atomic: never leaves a half-written file
+    schedule_copy()
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -98,8 +204,39 @@ class Handler(SimpleHTTPRequestHandler):
         host = self.headers.get("Host", "")
         return origin in ("http://%s" % host,)
 
+    def _read_json(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if length <= 0 or length > MAX_BODY:
+            return None
+        try:
+            return json.loads(self.rfile.read(length).decode("utf-8"))
+        except ValueError:
+            return None
+
+    def _backup_info(self):
+        settings = load_settings()
+        return {"backups": list_backups(), "folder": BACKUP_DIR, "dataFile": DATA_FILE,
+                "copyDir": settings.get("copy_dir", ""), "lastCopy": _copy["last"],
+                "copyError": _copy["error"], "copyFile": _copy["file"]}
+
     def do_GET(self):
-        if self.path.split("?")[0] == "/api/data":
+        path = self.path.split("?")[0]
+        if path == "/api/backups":
+            with _lock:
+                return self._json(200, self._backup_info())
+        if path.startswith("/api/backups/"):
+            name = path[len("/api/backups/"):]
+            if not BACKUP_NAME.match(name):
+                return self._json(404, {"error": "not found"})
+            try:
+                with open(os.path.join(BACKUP_DIR, name), "r", encoding="utf-8") as f:
+                    return self._json(200, {"data": json.load(f)})
+            except (OSError, ValueError) as e:
+                return self._json(404, {"error": "Could not read that backup: %s" % e})
+        if path == "/api/data":
             with _lock:
                 try:
                     data = load_data()
@@ -111,20 +248,48 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_PUT(self):
-        if self.path.split("?")[0] != "/api/data":
+        path = self.path.split("?")[0]
+        if path not in ("/api/data", "/api/restore-point", "/api/settings", "/api/copy-now"):
             return self._json(404, {"error": "not found"})
         if not self._same_origin():
             return self._json(403, {"error": "forbidden"})
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            length = 0
-        if length <= 0 or length > MAX_BODY:
-            return self._json(400, {"error": "bad size"})
-        try:
-            obj = json.loads(self.rfile.read(length).decode("utf-8"))
-        except ValueError:
-            return self._json(400, {"error": "invalid JSON"})
+        if path == "/api/restore-point":
+            with _lock:
+                try:
+                    name = make_restore_point()
+                except OSError as e:
+                    return self._json(500, {"error": "Could not keep a copy of the current data: %s" % e})
+            return self._json(200, {"ok": True, "name": name})
+        if path == "/api/copy-now":
+            if not load_settings().get("copy_dir"):
+                return self._json(400, {"error": "No folder is set."})
+            copy_to_folder()
+            with _lock:
+                return self._json(200, self._backup_info())
+        obj = self._read_json()
+        if obj is None:
+            return self._json(400, {"error": "invalid JSON or size"})
+        if path == "/api/settings":
+            if not isinstance(obj, dict) or not isinstance(obj.get("copyDir", ""), str):
+                return self._json(400, {"error": "unexpected data shape"})
+            folder = obj.get("copyDir", "").strip().strip('"')
+            with _lock:
+                if folder:
+                    folder = os.path.abspath(os.path.expanduser(folder))
+                    err = check_folder(folder)
+                    if err:
+                        return self._json(400, {"error": err})
+                settings = load_settings()
+                settings["copy_dir"] = folder
+                try:
+                    save_settings(settings)
+                except OSError as e:
+                    return self._json(500, {"error": "Could not save the setting: %s" % e})
+                _copy.update(error="", file="", last=0)
+            if folder:
+                copy_to_folder()
+            with _lock:
+                return self._json(200, self._backup_info())
         if not isinstance(obj, dict) or not isinstance(obj.get("boards"), list):
             return self._json(400, {"error": "unexpected data shape"})
         with _lock:
@@ -138,7 +303,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main():
-    global DATA_FILE, BACKUP_DIR
+    global DATA_FILE, BACKUP_DIR, SETTINGS_FILE
     ap = argparse.ArgumentParser(description="Cairn: Cairn Stack boards and Cairn Log docs")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
@@ -151,6 +316,7 @@ def main():
         print(" Renamed kanban_data.json to cairn_data.json (your boards and docs are unchanged).")
     DATA_FILE = os.path.abspath(args.data)
     BACKUP_DIR = os.path.join(os.path.dirname(DATA_FILE), "backups")
+    SETTINGS_FILE = os.path.join(os.path.dirname(DATA_FILE), "cairn_settings.json")
 
     server = None
     port = args.port
