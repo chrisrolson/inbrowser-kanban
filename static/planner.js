@@ -15,7 +15,7 @@
     }
     function savePrefs(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
     var workPrefs = loadPrefs("cairn-mywork", { who: "all", board: "" });
-    var calPrefs = loadPrefs("cairn-calendar", { hidden: [], tasks: true, addBoard: "" });
+    var calPrefs = loadPrefs("cairn-calendar", { hidden: [], tasks: true, addBoard: "", hiddenCals: [], tlMeetings: false });
 
     // ------------------------------------------------------------ dates
     function parseYmd(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
@@ -217,7 +217,14 @@
             h("hr"),
             h("label", { class: "pl-check" }, h("input", { type: "checkbox", checked: calPrefs.tasks, onchange: function (ev) {
               calPrefs.tasks = ev.target.checked; savePrefs("cairn-calendar", calPrefs); A.render();
-            } }), "Show tasks with due dates"));
+            } }), "Show tasks with due dates"),
+            calendars().length ? [h("hr"), h("div", { class: "pl-pick-head" }, "Outlook calendars")].concat(calendars().map(function (c) {
+              return h("label", { class: "pl-check" }, h("input", { type: "checkbox", checked: calPrefs.hiddenCals.indexOf(c.id) < 0, onchange: function (ev) {
+                setCalendarShown(c, ev.target.checked);
+              } }), h("span", { class: "pl-dot round", style: { background: c.color } }), c.name);
+            }), h("label", { class: "pl-check" }, h("input", { type: "checkbox", checked: calPrefs.tlMeetings, onchange: function (ev) {
+              calPrefs.tlMeetings = ev.target.checked; savePrefs("cairn-calendar", calPrefs); A.render();
+            } }), "Show meetings on the timeline, not just all-day events")) : null);
         }
         A.openPopover(anchor, "Show on calendar", body());
       } }, icon("filter"), shownCount === boards.length ? "All boards" : shownCount + " of " + boards.length + " boards");
@@ -230,6 +237,7 @@
           h("button", { class: "btn icon-only pl-next", title: "Next", onclick: function () { A.go(next); } }, icon("back")),
           h("h1", null, label)),
         h("div", { class: "pl-head-right" },
+          calendarsButton(),
           boardFilterButton(),
           segmented([["calendar", "Month"], ["timeline", "Timeline"]], view, function (v) { if (v !== view) A.go("#/" + v); }))));
     }
@@ -266,6 +274,206 @@
       });
     }
 
+    // ------------------------------------------------------------ Outlook calendars (.ics files)
+    // Saved in the data file as state.calendars, so they travel with Cairn Cache backups. Events are
+    // read-only here: Outlook stays the place to change them, and importing the file again refreshes them.
+    var CAL_COLORS = ["#3d7fc4", "#8b6bd1", "#d9822b", "#c4507e", "#3f9a5b", "#5b6b80", "#b38a1d"];
+    function calendars() { return A.state.calendars || []; }
+    function shownCalendars() { return calendars().filter(function (c) { return calPrefs.hiddenCals.indexOf(c.id) < 0; }); }
+    function setCalendarShown(c, on) {
+      calPrefs.hiddenCals = calPrefs.hiddenCals.filter(function (x) { return x !== c.id; });
+      if (!on) calPrefs.hiddenCals.push(c.id);
+      savePrefs("cairn-calendar", calPrefs); A.render();
+    }
+    var occCache = {}, occCacheSize = 0;
+    function eventsBetween(from, to) {
+      if (!window.CairnICS) return [];
+      var out = [];
+      shownCalendars().forEach(function (c) {
+        var k = c.id + "|" + c.importedAt + "|" + c.events.length + "|" + (+from) + "|" + (+to);
+        if (!occCache[k]) {
+          if (++occCacheSize > 40) { occCache = {}; occCacheSize = 1; }
+          try { occCache[k] = window.CairnICS.occurrences(c, from, to); } catch (e) { console.error(e); occCache[k] = []; }
+        }
+        out = out.concat(occCache[k]);
+      });
+      return out;
+    }
+    function eventDays(o) {   // every day (YYYY-MM-DD, this computer's calendar) an event touches
+      var out = [], d = new Date(o.start.getFullYear(), o.start.getMonth(), o.start.getDate());
+      var last = new Date(o.end.getTime() - (o.end > o.start ? 1 : 0));
+      for (var i = 0; d <= last && i < 62; i++, d = addDays(d, 1)) out.push(ymd(d));
+      return out.length ? out : [ymd(o.start)];
+    }
+    function fmtTime(d) {
+      var hr = d.getHours(), m = d.getMinutes(), ap = hr >= 12 ? "PM" : "AM"; hr = hr % 12 || 12;
+      return hr + (m ? ":" + pad(m) : "") + " " + ap;
+    }
+    function eventWhen(o) {
+      if (o.allDay) {
+        var lastDay = addDays(new Date(o.end), -1);
+        return dayDiff(o.start, lastDay) > 0 ? shortDate(o.start) + " – " + shortDate(lastDay) + " (all day)" : shortDate(o.start) + " (all day)";
+      }
+      var sameDay = ymd(o.start) === ymd(o.end) || o.end - o.start <= 0;
+      return shortDate(o.start) + ", " + fmtTime(o.start) + (o.end > o.start ? " – " + (sameDay ? "" : shortDate(o.end) + ", ") + fmtTime(o.end) : "");
+    }
+    function anyChip(x, ds) { return x.kind === "event" ? eventChip(x.occ, ds) : chip(x); }
+    function eventChip(o, ds) {
+      var ev = o.ev, firstDay = ymd(o.start) === ds;
+      var el = h("div", { class: "pl-chip event" + (ev.b ? " " + ev.b : "") + (o.allDay ? " allday" : ""), tabindex: "0",
+        title: ev.t + "\n" + eventWhen(o) + (ev.l ? "\n" + ev.l : "") + "\n" + o.cal.name + " (Outlook)",
+        style: { borderLeftColor: o.cal.color, background: o.allDay ? "color-mix(in srgb, " + o.cal.color + " 22%, var(--surface))" : "" },
+        onclick: function (e) { e.stopPropagation(); eventPopover(el, o); },
+        onkeydown: function (e) { if (e.key === "Enter") eventPopover(el, o); } },
+        !o.allDay && firstDay ? h("span", { class: "pl-chip-time" }, fmtTime(o.start)) : null,
+        h("span", { class: "pl-chip-text" }, ev.t));
+      return el;
+    }
+    function eventPopover(anchor, o) {
+      var ev = o.ev, c = o.cal;
+      var status = { tentative: "Tentative", free: "Shown as free", away: "Out of office" }[ev.b] || "";
+      var body = h("div", { class: "pl-event" },
+        h("div", { class: "pl-event-title" }, h("span", { class: "pl-dot round", style: { background: c.color } }), ev.t),
+        h("div", { class: "pl-event-row" }, icon("clock"), h("span", null, eventWhen(o), ev.rr || o.ev.r !== undefined ? h("span", { class: "muted" }, " · repeats") : null)),
+        ev.l ? h("div", { class: "pl-event-row" }, icon("home"), h("span", null, ev.l)) : null,
+        status ? h("div", { class: "pl-event-row" }, icon("person"), h("span", null, status)) : null,
+        ev.j ? h("div", { class: "pl-event-row" }, icon("link"), h("a", { href: ev.j, target: "_blank", rel: "noopener noreferrer" }, "Join the Teams meeting")) : null,
+        ev.d ? h("div", { class: "pl-event-desc" }, ev.d) : null,
+        h("div", { class: "pl-event-foot" }, "From " + c.name + ", imported " + A.timeAgo(c.importedAt) + ". Change it in Outlook, then import the file again."),
+        h("div", { class: "actions" },
+          h("button", { class: "btn-primary", onclick: function () {
+            var t = o.allDay ? "" : pad(o.start.getHours()) + ":" + pad(o.start.getMinutes());
+            quickAdd(anchor, ymd(o.start), ev.t, t);
+          } }, icon("card"), "Make a card"),
+          h("button", { class: "btn subtle", onclick: function () { A.closePopover(); setCalendarShown(c, false); A.toast("Hid " + c.name + ".", function () { setCalendarShown(c, true); }); } }, "Hide this calendar")));
+      A.openPopover(anchor, "Outlook event", body);
+    }
+
+    function calendarsButton() {
+      var n = calendars().length;
+      return h("button", { class: "btn", title: "Show events from Outlook calendars (.ics files)", onclick: function (e) { calendarsPopover(e.currentTarget); } },
+        icon("calendar"), n ? "Calendars (" + n + ")" : "Add Outlook calendar");
+    }
+    function calendarsPopover(anchor) {
+      function draw() {
+        var list = calendars();
+        return h("div", { class: "pl-cals" },
+          list.length ? list.map(function (c) {
+            var on = calPrefs.hiddenCals.indexOf(c.id) < 0;
+            var nameIn = h("input", { class: "text-input pl-cal-name", value: c.name, maxlength: 100, title: "Rename",
+              onchange: function () { var v = nameIn.value.trim(); if (v && v !== c.name) { c.name = v; A.commit(); } } });
+            return h("div", { class: "pl-cal" + (on ? "" : " off") },
+              h("input", { type: "checkbox", checked: on, title: on ? "Hide on Trail" : "Show on Trail", onchange: function (ev) { setCalendarShown(c, ev.target.checked); redraw(); } }),
+              h("button", { class: "pl-cal-color", title: "Change colour", style: { background: c.color }, onclick: function () {
+                c.color = CAL_COLORS[(CAL_COLORS.indexOf(c.color) + 1) % CAL_COLORS.length]; A.commit(); redraw();
+              } }),
+              h("div", { class: "pl-cal-main" }, nameIn,
+                h("span", { class: "pl-cal-meta" }, c.events.length + " event" + (c.events.length === 1 ? "" : "s") + " · updated " + A.timeAgo(c.importedAt) + (c.file ? " from " + c.file : ""))),
+              h("button", { class: "btn subtle", title: "Import a newer copy of this calendar's file", onclick: function () { pickIcs(c); } }, icon("restore"), "Update"),
+              h("button", { class: "icon-btn", title: "Remove this calendar from Cairn (Outlook is not changed)", onclick: function () { removeCalendar(c); redraw(); } }, icon("trash")));
+          }) : h("p", { class: "muted pl-cals-empty" }, "Show your Outlook meetings and time off beside your due dates. Cairn reads a calendar file you save from Outlook; nothing connects to your mailbox."),
+          h("div", { class: "pl-cals-actions" },
+            h("button", { class: "btn-primary", onclick: function () { pickIcs(null); } }, icon("plus"), "Import a calendar file (.ics)")),
+          h("details", { class: "pl-cals-help" }, h("summary", null, "How to save a calendar from Outlook"),
+            h("ol", null,
+              h("li", null, "In Outlook (classic), open Calendar and choose ", h("b", null, "File › Save Calendar"), "."),
+              h("li", null, "Click ", h("b", null, "More Options"), ", pick a date range (for example the next 3 months) and ", h("b", null, "Full details"), ", then Save."),
+              h("li", null, "Import the .ics file here, or drag it onto this page."),
+              h("li", null, "To refresh it later, save it again and click ", h("b", null, "Update"), ". Changed meetings are updated and deleted ones disappear."))));
+      }
+      var pop = null;
+      function redraw() { if (!pop || !pop.isConnected) return; var old = pop.querySelector(".pl-cals"); old.parentNode.replaceChild(draw(), old); }
+      pop = A.openPopover(anchor, "Outlook calendars", draw());
+    }
+    function pickIcs(target) {
+      var inp = h("input", { type: "file", accept: ".ics,.ical,.icalendar,text/calendar", multiple: target ? null : "multiple" });
+      inp.addEventListener("change", function () { importFiles(Array.prototype.slice.call(inp.files), target); });
+      inp.click();
+    }
+    function importFiles(files, target) {
+      files = files.filter(function (f) { return /\.(ics|ical|icalendar|ifb)$/i.test(f.name) || f.type === "text/calendar"; });
+      if (!files.length) { A.toast("That isn’t a calendar file. In Outlook use File › Save Calendar to make an .ics file."); return; }
+      files.forEach(function (f) {
+        var r = new FileReader();
+        r.onload = function () { importText(String(r.result), f.name, target); };
+        r.readAsText(f);
+      });
+    }
+    function importText(txt, fileName, target) {
+      var parsed;
+      try { parsed = window.CairnICS.parse(txt, fileName); }
+      catch (e) { alert("Could not read " + fileName + ". " + e.message); return; }
+      if (!parsed.events.length) { A.toast(fileName + " has no events in it. In Outlook, check the date range under More Options."); return; }
+      A.state.calendars = A.state.calendars || [];
+      var key = parsed.name.toLowerCase();
+      var cal = target || calendars().filter(function (c) { return c.name.toLowerCase() === key || (c.file && c.file === fileName); })[0];
+      var now = Date.now();
+      occCache = {};
+      if (cal) {
+        var before = {}, after = {}, added = 0, removed = 0;
+        cal.events.forEach(function (e) { if (e.r === undefined) before[e.u] = 1; });
+        parsed.events.forEach(function (e) { if (e.r === undefined) { after[e.u] = 1; if (!before[e.u]) added++; } });
+        Object.keys(before).forEach(function (u) { if (!after[u]) removed++; });
+        var old = { events: cal.events, tz: cal.tz, importedAt: cal.importedAt, file: cal.file };
+        cal.events = parsed.events; cal.tz = parsed.tz; cal.importedAt = now; cal.file = fileName;
+        setCalendarShown(cal, true);
+        A.closePopover(); A.commit();
+        A.toast("Updated " + cal.name + ": " + parsed.events.length + " events" + (added || removed ? " (" + added + " new, " + removed + " gone)" : ", no new or removed meetings") + ".",
+          function () { Object.assign(cal, old); occCache = {}; A.commit(); });
+      } else {
+        var used = calendars().map(function (c) { return c.color; });
+        var color = CAL_COLORS.filter(function (x) { return used.indexOf(x) < 0; })[0] || CAL_COLORS[calendars().length % CAL_COLORS.length];
+        cal = { id: A.uid(), name: parsed.name, color: color, file: fileName, importedAt: now, events: parsed.events, tz: parsed.tz };
+        A.state.calendars.push(cal);
+        A.closePopover(); A.commit();
+        A.toast("Added " + cal.name + " with " + parsed.events.length + " events.", function () { removeCalendar(cal, true); });
+      }
+    }
+    function removeCalendar(c, quiet) {
+      var i = calendars().indexOf(c); if (i < 0) return;
+      A.state.calendars.splice(i, 1); occCache = {}; A.commit();
+      if (!quiet) A.toast("Removed " + c.name + " from " + A.TRAIL_NAME + ".", function () { A.state.calendars.splice(i, 0, c); A.commit(); });
+    }
+    // Lets a calendar file be dropped anywhere on the page.
+    function dropZone(el) {
+      function hasFiles(e) { return !dragItem && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0; }
+      el.addEventListener("dragover", function (e) { if (!hasFiles(e)) return; e.preventDefault(); el.classList.add("file-drop"); });
+      el.addEventListener("dragleave", function (e) { if (!el.contains(e.relatedTarget)) el.classList.remove("file-drop"); });
+      el.addEventListener("drop", function (e) {
+        if (!hasFiles(e)) return;
+        e.preventDefault(); el.classList.remove("file-drop");
+        importFiles(Array.prototype.slice.call(e.dataTransfer.files || []), null);
+      });
+      return el;
+    }
+
+    // Timeline rows: one group per calendar, one lane per meeting series.
+    function timelineEventRows(start, end) {
+      var occ = eventsBetween(start, addDays(end, 1));
+      var rows = [];
+      shownCalendars().forEach(function (c) {
+        var bySeries = {}, order = [];
+        occ.forEach(function (o) {
+          if (o.cal !== c) return;
+          if (!calPrefs.tlMeetings && !o.allDay && o.end - o.start < 20 * 3600000) return;
+          if (!bySeries[o.ev.u]) { bySeries[o.ev.u] = []; order.push(o.ev.u); }
+          bySeries[o.ev.u].push(o);
+        });
+        if (order.length) rows.push({ cal: c, series: order.map(function (u) { return bySeries[u]; }) });
+      });
+      return rows;
+    }
+    function eventBar(o, start) {
+      var days = eventDays(o), from = dayDiff(start, parseYmd(days[0])), to = dayDiff(start, parseYmd(days[days.length - 1]));
+      var l = Math.max(0, from), r = Math.min(SPAN - 1, to);
+      var el = h("div", { class: "pl-bar event" + (from === to ? " point" : "") + (o.ev.b ? " " + o.ev.b : "") + (from < 0 ? " clip-l" : "") + (to >= SPAN ? " clip-r" : ""),
+        style: { left: (l * DAY_W + 2) + "px", width: ((r - l + 1) * DAY_W - 4) + "px", background: o.cal.color },
+        title: o.ev.t + "\n" + eventWhen(o) + "\n" + o.cal.name + " (Outlook)",
+        onclick: function () { eventPopover(el, o); } },
+        h("span", { class: "pl-bar-text" }, o.allDay || from !== to ? o.ev.t : fmtTime(o.start).replace(" ", "").toLowerCase()));
+      return el;
+    }
+
     function calendar() {
       var month = monthOf(), t0 = today(), todayStr = ymd(t0);
       var first = addDays(month, -month.getDay());
@@ -280,6 +488,11 @@
       var prev = "#/calendar/" + mKey(new Date(month.getFullYear(), month.getMonth() - 1, 1));
       var next = "#/calendar/" + mKey(new Date(month.getFullYear(), month.getMonth() + 1, 1));
       var MAX = 4;
+      // Outlook events: after the cards and tasks of each day, all-day events first, then by time.
+      var gridEnd = addDays(first, weeks * 7);
+      eventsBetween(first, gridEnd).forEach(function (o) {
+        eventDays(o).forEach(function (ds) { (byDay[ds] = byDay[ds] || []).push({ kind: "event", occ: o }); });
+      });
 
       var grid = h("div", { class: "pl-month", style: { gridTemplateRows: "auto repeat(" + weeks + ", minmax(112px, 1fr))" } },
         DAYS.map(function (d) { return h("div", { class: "pl-dow" }, d); }));
@@ -290,9 +503,9 @@
             h("div", { class: "pl-day-head" },
               h("span", { class: "pl-day-n" }, d.getDate() === 1 ? MONTHS[d.getMonth()] + " 1" : String(d.getDate())),
               h("button", { class: "pl-day-add", title: "Add a card due " + shortDate(d), onclick: function (e) { e.stopPropagation(); quickAdd(e.currentTarget, ds); } }, icon("plus"))),
-            list.slice(0, list.length > MAX ? MAX - 1 : MAX).map(chip),
+            list.slice(0, list.length > MAX ? MAX - 1 : MAX).map(function (x) { return anyChip(x, ds); }),
             list.length > MAX ? h("button", { class: "pl-more-chip", onclick: function (e) {
-              A.openPopover(e.currentTarget, shortDate(d), h("div", { class: "pl-pop-list" }, list.map(chip)));
+              A.openPopover(e.currentTarget, shortDate(d), h("div", { class: "pl-pop-list" }, list.map(function (x) { return anyChip(x, ds); })));
             } }, "+" + (list.length - MAX + 1) + " more") : null);
           cell.addEventListener("dblclick", function (e) { if (e.target === cell || e.target.classList.contains("pl-day-head")) quickAdd(cell, ds); });
           cell.addEventListener("dragover", function (e) { if (!dragItem) return; e.preventDefault(); cell.classList.add("drop"); });
@@ -303,14 +516,14 @@
       }
       var inMonth = items.filter(function (it) { return it.date.slice(0, 7) === mKey(month); });
       var overdue = inMonth.filter(function (it) { return it.overdue; }).length;
-      return h("div", { class: "extra-scroll" }, h("div", { class: "pl-page wide calendar" },
+      return h("div", { class: "extra-scroll" }, dropZone(h("div", { class: "pl-page wide calendar" },
         calToolbar("calendar", FULL_MONTHS[month.getMonth()] + " " + month.getFullYear(), prev, next, "#/calendar"),
         h("p", { class: "pl-sub" }, inMonth.length ? inMonth.length + " due this month" + (overdue ? ", " + overdue + " overdue" : "") + ". Drag a card to another day to change its date, or double-click a day to add one." :
           "Nothing is due this month. Double-click a day to add a card with that due date."),
-        grid));
+        grid)));
     }
 
-    function quickAdd(anchor, dateStr) {
+    function quickAdd(anchor, dateStr, presetTitle, presetTime) {
       var boards = openBoards();
       if (!boards.length) { A.toast("Create a board first."); return; }
       var boardSel = h("select"), listSel = h("select");
@@ -323,8 +536,8 @@
         lists.forEach(function (l) { var o = h("option", { value: l.id }, l.title); if (l === pick) o.selected = true; listSel.appendChild(o); });
         create.disabled = !lists.length || !input.value.trim();
       }
-      var input = h("input", { class: "text-input", placeholder: "Card title", maxlength: 16384 });
-      var timeIn = h("input", { type: "time", class: "text-input", value: "17:00" });
+      var input = h("input", { class: "text-input", placeholder: "Card title", maxlength: 16384, value: presetTitle || "" });
+      var timeIn = h("input", { type: "time", class: "text-input", value: presetTime || "17:00" });
       var create = h("button", { class: "btn-primary", disabled: true, onclick: submit }, "Add card");
       boardSel.addEventListener("change", fillLists);
       input.addEventListener("input", function () { create.disabled = !input.value.trim() || !listSel.value; });
@@ -390,6 +603,7 @@
       var todayOff = dayDiff(start, t0);
       if (todayOff >= 0 && todayOff < SPAN) shade.appendChild(h("div", { class: "pl-tl-now", style: { left: (todayOff * DAY_W + DAY_W / 2) + "px" } }));
 
+      var calRows = timelineEventRows(start, end);
       var names = h("div", { class: "pl-tl-names" }, h("div", { class: "pl-tl-corner" }, "Card"));
       var lanes = h("div", { class: "pl-tl-lanes", style: { width: width + "px" } });
       rows.forEach(function (r) {
@@ -404,16 +618,31 @@
           lanes.appendChild(lane);
         });
       });
+      calRows.forEach(function (r) {
+        names.appendChild(h("div", { class: "pl-tl-group cal", title: "Outlook calendar: show, hide or update it", onclick: function (e) { calendarsPopover(e.currentTarget); } },
+          h("span", { class: "pl-dot round", style: { background: r.cal.color } }), r.cal.name,
+          h("span", { class: "pl-count" }, String(r.series.length))));
+        lanes.appendChild(h("div", { class: "pl-tl-lane group" }));
+        r.series.forEach(function (sr) {
+          var o0 = sr[0];
+          names.appendChild(h("div", { class: "pl-tl-name event", title: o0.ev.t + "\n" + r.cal.name, onclick: function (e) { eventPopover(e.currentTarget, o0); } },
+            h("span", { class: "pl-tl-name-text" }, o0.ev.t), h("span", { class: "pl-tl-list" }, sr.length > 1 || o0.ev.rr ? "Repeats" : o0.allDay ? "All day" : fmtTime(o0.start))));
+          var lane = h("div", { class: "pl-tl-lane" });
+          sr.forEach(function (o) { lane.appendChild(eventBar(o, start)); });
+          lanes.appendChild(lane);
+        });
+      });
       var prev = "#/timeline/" + ymd(addDays(start, -14)), next = "#/timeline/" + ymd(addDays(start, 14));
       var label = MONTHS[start.getMonth()] + " " + start.getDate() + " – " + MONTHS[end.getMonth()] + " " + end.getDate() + ", " + end.getFullYear();
-      var body = rows.length ? h("div", { class: "pl-tl" }, names,
+      var body = rows.length || calRows.length ? h("div", { class: "pl-tl" }, names,
         h("div", { class: "pl-tl-scroll" }, h("div", { class: "pl-tl-head" }, months, days), h("div", { class: "pl-tl-body", style: { width: width + "px" } }, shade, lanes))) :
         h("div", { class: "pl-allclear" }, h("div", { class: "pl-allclear-big" }, "Nothing scheduled in these weeks"),
           h("p", null, "Cards with a due date show here, grouped by board. Give a card a start date as well to draw a bar from start to due."));
-      return h("div", { class: "extra-scroll" }, h("div", { class: "pl-page wide timeline" },
+      return h("div", { class: "extra-scroll" }, dropZone(h("div", { class: "pl-page wide timeline" },
         calToolbar("timeline", label, prev, next, "#/timeline"),
-        h("p", { class: "pl-sub" }, "Bars run from a card’s start date to its due date. Drag a bar to move it, or drag either end to change the dates."),
-        body));
+        h("p", { class: "pl-sub" }, "Bars run from a card’s start date to its due date. Drag a bar to move it, or drag either end to change the dates." +
+          (shownCalendars().length ? " Outlook events show below the boards" + (calPrefs.tlMeetings ? "." : " (all-day events only; turn on meetings under the filter).") : "")),
+        body)));
     }
     function bar(it, start) {
       var c = it.card, s = parseYmd(c.start || it.date), e = parseYmd(it.date);

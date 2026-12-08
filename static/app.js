@@ -231,6 +231,12 @@
       data.spaces = starter.spaces; data.pages = (Array.isArray(data.pages) ? data.pages : []).concat(starter.pages);
     }
     data.pages = Array.isArray(data.pages) ? data.pages : [];
+    // Outlook calendars imported into Cairn Trail (.ics files): read-only events shown beside due dates.
+    data.calendars = (Array.isArray(data.calendars) ? data.calendars : []).filter(function (c) { return c && Array.isArray(c.events); });
+    data.calendars.forEach(function (c) {
+      c.id = c.id || uid(); c.name = c.name || "Calendar"; c.color = c.color || "#3d7fc4";
+      c.tz = c.tz && typeof c.tz === "object" ? c.tz : {}; c.importedAt = c.importedAt || Date.now();
+    });
     data.files = data.files && typeof data.files === "object" && !Array.isArray(data.files) ? data.files : {};
     data.spaces.forEach(function (s) {
       s.id = s.id || uid(); s.name = s.name || "Untitled space"; s.color = s.color || SPACE_COLORS[0];
@@ -808,6 +814,10 @@
       });
       Object.keys(data.files).forEach(function (k) { state.files[k] = data.files[k]; });
     }
+    data.calendars.forEach(function (c) {
+      if (state.calendars.some(function (x) { return x.id === c.id; })) c.id = uid();
+      state.calendars.push(c);
+    });
     closePopover(); commit(); toast(n + " board(s)" + (hadDocs ? " and " + np + " page(s)" : "") + " imported.");
   }
 
@@ -2992,23 +3002,26 @@
   // Their code lives in separate files (planner.js, backup.js) that the browser only loads
   // the first time one of these pages is opened, so the boards and docs stay as light as before.
   var EXTRA_TITLES = { mywork: "My Work | " + CAMP_NAME, calendar: "Calendar | " + TRAIL_NAME, timeline: "Timeline | " + TRAIL_NAME, backup: "Backup and restore | " + CACHE_NAME };
-  var EXTRA_FILES = { mywork: "planner.js", calendar: "planner.js", timeline: "planner.js", backup: "backup.js" };
+  var EXTRA_FILES = { mywork: ["planner.js"], calendar: ["ics.js", "planner.js"], timeline: ["ics.js", "planner.js"], backup: ["backup.js"] };
   var extraViews = {};      // filled in by the extra files: extraViews[view](api) returns the page element
-  var extraLoading = {};
+  var extraLoading = {}, extraLoaded = {};
   function isExtraRoute() { return !!EXTRA_TITLES[route.view]; }
   function extraHash(view, date) { return "#/" + view + (date ? "/" + date : ""); }
   function renderExtra() {
-    var fn = extraViews[route.view];
-    if (fn) {
+    var fn = extraViews[route.view], files = EXTRA_FILES[route.view];
+    // A file counts as loaded once it has run (the preview build includes them in the page already).
+    var missing = files.filter(function (f) { return !extraLoaded[f] && !(f === "ics.js" ? window.CairnICS : fn); });
+    if (fn && !missing.length) {
       try { return fn(api); }
       catch (e) { console.error(e); return h("div", { class: "extra-scroll" }, h("p", { class: "extra-msg" }, "Something went wrong showing this page: " + e.message)); }
     }
-    var file = EXTRA_FILES[route.view];
-    if (!extraLoading[file]) {
+    // Load the files one after another, in order, then show the page.
+    var file = missing[0];
+    if (file && !extraLoading[file]) {
       extraLoading[file] = true;
       var sc = document.createElement("script");
       sc.src = file;
-      sc.onload = function () { if (isExtraRoute()) render(); };
+      sc.onload = function () { extraLoaded[file] = true; if (isExtraRoute()) render(); };
       sc.onerror = function () { extraLoading[file] = false; setStatus("Could not load " + file + ". Is the " + APP_NAME + " window still running?", true); };
       document.body.appendChild(sc);
     }
