@@ -148,6 +148,9 @@
   var APP_NAME = "Cairn";
   var STACK_NAME = "Cairn Stack";  // the boards
   var LOG_NAME = "Cairn Log";      // the docs
+  var CAMP_NAME = "Cairn Camp";    // My Work: everything due or assigned to me
+  var TRAIL_NAME = "Cairn Trail";  // calendar and timeline
+  var CACHE_NAME = "Cairn Cache";  // backup and restore
   var PREVIEW = !!(window.CAIRN_PREVIEW || window.KANBAN_PREVIEW);
   // Settings saved under the old "inbrowser-kanban-*" names carry over to the new "cairn-*" names.
   try {
@@ -384,7 +387,7 @@
     var routeKey = JSON.stringify(route);
     var board = route.view === "board" ? findBoard(route.boardId) : null;
     var docs = isDocsRoute(), extra = isExtraRoute();
-    document.title = board ? board.title + " | " + STACK_NAME : docs ? docsTitle() : extra ? EXTRA_TITLES[route.view] + " | " + APP_NAME : "Boards | " + STACK_NAME;
+    document.title = board ? board.title + " | " + STACK_NAME : docs ? docsTitle() : extra ? EXTRA_TITLES[route.view] : "Boards | " + STACK_NAME;
     $("#nav-boards").classList.toggle("active", !docs && !extra);
     $("#nav-docs").classList.toggle("active", docs);
     $("#nav-mywork").classList.toggle("active", route.view === "mywork");
@@ -737,7 +740,7 @@
         h("button", { class: "menu-item", onclick: function () { closePopover(); archivedPopover(anchor, board); } }, "Archived items"),
         h("hr"),
         h("button", { class: "menu-item", onclick: function () { exportJson(board.title, { version: 1, boards: [board] }); } }, "Export this board (JSON)"),
-        h("button", { class: "menu-item", onclick: function () { closePopover(); go("#/backup"); } }, "Backup and restore everything\u2026"),
+        h("button", { class: "menu-item", onclick: function () { closePopover(); go("#/backup"); } }, CACHE_NAME + ": backup and restore\u2026"),
         h("button", { class: "menu-item", onclick: function () { importJson(); } }, "Import boards from JSON…"),
         h("hr"),
         h("button", { class: "menu-item", onclick: function () {
@@ -1062,7 +1065,7 @@
   // ------------------------------------------------------------------ card modal
   function openCard(cardId) {
     var f = findCard(cardId); if (!f) return;
-    // From My Work or the calendar the card opens on top of that page, so closing it goes back there.
+    // From Cairn Camp or Cairn Trail the card opens on top of that page, so closing it goes back there.
     if (isExtraRoute() && route.view !== "backup") go(extraHash(route.view, route.date) + "/c/" + cardId);
     else go("#/b/" + f.board.id + "/c/" + cardId);
   }
@@ -1118,7 +1121,7 @@
     var cardLabels = board.labels.filter(function (l) { return card.labels.indexOf(l.id) >= 0; });
     if (card.mine) {
       meta.appendChild(h("div", { class: "meta-block" }, h("h5", null, "Assigned"),
-        h("div", { class: "meta-labels" }, h("span", { class: "me-chip big", title: "Assigned to me. It shows on My Work." }, "Me"))));
+        h("div", { class: "meta-labels" }, h("span", { class: "me-chip big", title: "Assigned to me. It shows in " + CAMP_NAME + "." }, "Me"))));
     }
     if (cardLabels.length) {
       meta.appendChild(h("div", { class: "meta-block" }, h("h5", null, "Labels"),
@@ -2988,7 +2991,7 @@
   // ---------- My Work, Calendar, Timeline and Backup pages
   // Their code lives in separate files (planner.js, backup.js) that the browser only loads
   // the first time one of these pages is opened, so the boards and docs stay as light as before.
-  var EXTRA_TITLES = { mywork: "My Work", calendar: "Calendar", timeline: "Timeline", backup: "Backup and restore" };
+  var EXTRA_TITLES = { mywork: "My Work | " + CAMP_NAME, calendar: "Calendar | " + TRAIL_NAME, timeline: "Timeline | " + TRAIL_NAME, backup: "Backup and restore | " + CACHE_NAME };
   var EXTRA_FILES = { mywork: "planner.js", calendar: "planner.js", timeline: "planner.js", backup: "backup.js" };
   var extraViews = {};      // filled in by the extra files: extraViews[view](api) returns the page element
   var extraLoading = {};
@@ -3017,7 +3020,7 @@
     get state() { return state; },
     get route() { return route; },
     get useLocal() { return useLocal; },
-    PREVIEW: PREVIEW, APP_NAME: APP_NAME, STACK_NAME: STACK_NAME, LOG_NAME: LOG_NAME, MONTHS: MONTHS, ICONS: ICONS,
+    PREVIEW: PREVIEW, APP_NAME: APP_NAME, STACK_NAME: STACK_NAME, LOG_NAME: LOG_NAME, CAMP_NAME: CAMP_NAME, TRAIL_NAME: TRAIL_NAME, CACHE_NAME: CACHE_NAME, MONTHS: MONTHS, ICONS: ICONS,
     h: h, $: $, $all: $all, icon: icon, uid: uid, pad: pad, ymd: ymd, go: go, render: render, commit: commit,
     scheduleSave: scheduleSave, setStatus: setStatus, toast: toast, openPopover: openPopover, closePopover: closePopover,
     findCard: findCard, findBoard: findBoard, allCards: allCards, isCardDone: isCardDone, isDoneList: isDoneList,

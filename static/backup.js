@@ -1,4 +1,4 @@
-/* Cairn - Backup and restore page. Plain JavaScript, no libraries.
+/* Cairn Cache - backup and restore page. Plain JavaScript, no libraries.
    Loaded by app.js the first time the page is opened. */
 (function () {
   "use strict";
@@ -40,7 +40,7 @@
       try { SETTING_KEYS.forEach(function (k) { var v = localStorage.getItem("cairn-" + k); if (v !== null) settings[k] = v; }); } catch (e) {}
       var file = Object.assign({ kind: "cairn-backup", backupVersion: 1, createdAt: now, settings: settings }, A.state);
       var d = new Date(now);
-      A.downloadBlob("cairn-backup-" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + ".json",
+      A.downloadBlob("cairn-cache-" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + ".json",
         JSON.stringify(file), "application/json");
       A.commit();
       A.toast("Backup downloaded. Keep it somewhere other than this laptop, such as OneDrive or a USB stick.");
@@ -213,8 +213,8 @@
     function page() {
       var last = A.state.lastBackupAt;
       return h("div", { class: "extra-scroll" }, h("div", { class: "pl-page backup" },
-        h("div", { class: "pl-head" }, h("div", null, h("h1", null, "Backup and restore"),
-          h("p", { class: "pl-sub" }, "Your boards, " + A.LOG_NAME + " pages and pictures, all in one file."))),
+        h("div", { class: "pl-head" }, h("div", null, h("div", { class: "pl-eyebrow" }, "Backup and restore"), h("h1", null, A.CACHE_NAME),
+          h("p", { class: "pl-sub" }, "Your " + A.STACK_NAME + " boards, " + A.LOG_NAME + " pages and pictures, all in one file."))),
         card("Download a full backup", "archive",
           h("p", null, "One file with everything: every board, card, task and comment, every " + A.LOG_NAME + " page with its history, all pictures, and your settings. Save it to OneDrive, a network drive or a USB stick."),
           h("div", { class: "bk-row" },
@@ -232,7 +232,7 @@
           h("ol", { class: "bk-steps" },
             h("li", null, "On the old laptop, click ", h("b", null, "Download backup"), " (or turn on the copy to another folder)."),
             h("li", null, "On the new laptop, unzip " + A.APP_NAME + " and double-click ", h("b", null, "Start Cairn.bat"), "."),
-            h("li", null, "Open this page, click ", h("b", null, "Choose backup file"), " and pick the backup, then ", h("b", null, "Replace everything"), ".")),
+            h("li", null, "Open " + A.CACHE_NAME + " (shield button, top right), click ", h("b", null, "Choose backup file"), " and pick the backup, then ", h("b", null, "Replace everything"), ".")),
           h("p", { class: "muted small" }, serverInfo ? "Or copy the data file itself: " + serverInfo.dataFile : "Or copy the cairn_data.json file from the " + A.APP_NAME + " folder."))));
     }
     A.registerView("backup", function () { return page(); });

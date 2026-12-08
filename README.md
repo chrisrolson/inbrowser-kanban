@@ -1,9 +1,12 @@
 # Cairn (runs in your browser)
 
-Cairn is two tools that run entirely on your own computer:
+Cairn is a set of tools that run entirely on your own computer:
 
 - **Cairn Stack**: Kanban boards, lists and cards.
 - **Cairn Log**: a notes and documentation wiki written in Markdown, linked to your cards.
+- **Cairn Camp**: My Work, everything due, overdue or assigned to you across all boards.
+- **Cairn Trail**: a calendar and timeline of due dates across all boards.
+- **Cairn Cache**: backup and restore of everything.
 
 Cairn It uses only Python 3's
 standard library: nothing to install, no internet, no licenses.
@@ -30,7 +33,7 @@ network drive that gets backed up).
 - Upgrading from the old InBrowser Kanban? On first start Cairn renames `kanban_data.json` to
   `cairn_data.json` for you. Your boards, docs and settings carry over.
 - An hourly copy goes into the **`backups`** folder (the last 20 are kept).
-- The shield button at the top right opens **Backup and restore** (see below).
+- The shield button at the top right opens **Cairn Cache** (backup and restore, see below).
 
 The board is only reachable from this computer (it listens on 127.0.0.1).
 
@@ -63,18 +66,18 @@ The board is only reachable from this computer (it listens on 127.0.0.1).
 - Click the coloured labels on any card to show or hide their names.
 - Card descriptions understand Markdown too (**bold**, lists, `- [ ]` tasks, `[[Page title]]` links).
 
-## My Work
+## Cairn Camp (My Work)
 
-Click **My Work** in the top bar for one page with everything that needs you, across all boards:
+Click **Camp** in the top bar for one page with everything that needs you, across all boards:
 overdue, due today, due in the next 7 days, later, and cards assigned to you with no date.
 Tasks with their own due dates are listed too. Tick a box to complete it (Undo is offered).
 Switch between **Everything** and **Assigned to me**, or pick one board.
 
 To assign a card to yourself, open it and click **Assign to me**. The card shows a "Me" badge.
 
-## Calendar and timeline
+## Cairn Trail (calendar and timeline)
 
-Click **Calendar** in the top bar.
+Click **Trail** in the top bar.
 
 - **Month** shows card and task due dates by day, coloured by board. Drag one to another day
   to change its date. Double-click a day (or its `+`) to add a card due that day.
@@ -83,7 +86,7 @@ Click **Calendar** in the top bar.
   either end to change the start or due date.
 - **All boards** chooses which boards appear and whether tasks show.
 
-## Backup and restore
+## Cairn Cache (backup and restore)
 
 Click the shield button at the top right.
 
@@ -99,10 +102,10 @@ Click the shield button at the top right.
 - **What's using space** shows how big your data is and whether pictures are most of it.
 
 **Moving to a new laptop:** download a backup (or use the copy in your other folder), unzip
-Cairn on the new laptop, start it, open Backup and restore, choose the file and click
+Cairn on the new laptop, start it, open Cairn Cache (shield button), choose the file and click
 **Replace everything**.
 
-The My Work, Calendar and Backup pages are separate small files (`planner.js`, `backup.js`)
+The Camp, Trail and Cache pages are separate small files (`planner.js`, `backup.js`)
 that only load when you first open them, and they read the same data as the boards, so they
 add nothing to memory or storage until used.
 
