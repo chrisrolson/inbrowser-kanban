@@ -30,8 +30,7 @@ network drive that gets backed up).
 - Upgrading from the old InBrowser Kanban? On first start Cairn renames `kanban_data.json` to
   `cairn_data.json` for you. Your boards, docs and settings carry over.
 - An hourly copy goes into the **`backups`** folder (the last 20 are kept).
-- Board menu (`...` at top right) > **Export everything (backup)** downloads a backup file
-  with all boards and docs; **Import boards** loads one back.
+- The shield button at the top right opens **Backup and restore** (see below).
 
 The board is only reachable from this computer (it listens on 127.0.0.1).
 
@@ -63,6 +62,49 @@ The board is only reachable from this computer (it listens on 127.0.0.1).
 - `Esc` closes windows and menus. `Ctrl+Enter` saves a description or comment.
 - Click the coloured labels on any card to show or hide their names.
 - Card descriptions understand Markdown too (**bold**, lists, `- [ ]` tasks, `[[Page title]]` links).
+
+## My Work
+
+Click **My Work** in the top bar for one page with everything that needs you, across all boards:
+overdue, due today, due in the next 7 days, later, and cards assigned to you with no date.
+Tasks with their own due dates are listed too. Tick a box to complete it (Undo is offered).
+Switch between **Everything** and **Assigned to me**, or pick one board.
+
+To assign a card to yourself, open it and click **Assign to me**. The card shows a "Me" badge.
+
+## Calendar and timeline
+
+Click **Calendar** in the top bar.
+
+- **Month** shows card and task due dates by day, coloured by board. Drag one to another day
+  to change its date. Double-click a day (or its `+`) to add a card due that day.
+- **Timeline** shows six weeks of cards across all boards, grouped by board. Give a card a
+  start date (card > **Dates**) to draw a bar from start to due. Drag a bar to move it, or drag
+  either end to change the start or due date.
+- **All boards** chooses which boards appear and whether tasks show.
+
+## Backup and restore
+
+Click the shield button at the top right.
+
+- **Download backup** saves one file with everything: boards, cards, Log pages and their
+  history, pictures and your settings.
+- **Restore** opens a backup file, shows what is in it, then either **replaces everything** or
+  **adds** its boards and docs to what you have. Before a replace, Cairn keeps a copy of your
+  current data in the `backups` folder, so a restore can be undone.
+- **Automatic backups** lists the hourly copies so you can roll back to one.
+- **Keep a copy in another folder**: type a folder such as your OneDrive or a network drive and
+  Cairn copies your data there a few minutes after each change (one file per day, 14 days kept).
+  This is the best protection for a laptop swap. The setting is kept in `cairn_settings.json`.
+- **What's using space** shows how big your data is and whether pictures are most of it.
+
+**Moving to a new laptop:** download a backup (or use the copy in your other folder), unzip
+Cairn on the new laptop, start it, open Backup and restore, choose the file and click
+**Replace everything**.
+
+The My Work, Calendar and Backup pages are separate small files (`planner.js`, `backup.js`)
+that only load when you first open them, and they read the same data as the boards, so they
+add nothing to memory or storage until used.
 
 ## Cairn Log (notes and documentation)
 

@@ -63,6 +63,9 @@
     book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/></svg>',
     image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
     share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
+    person: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>',
     board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v8M12 7v5M16 7v10"/></svg>'
   };
 
@@ -165,7 +168,7 @@
   }
   function newCard(title) {
     return { id: uid(), title: title, desc: "", labels: [], due: "", dueComplete: false, checklists: [],
-      comments: [], cover: "", archived: false, created: Date.now(), links: [] };
+      comments: [], cover: "", archived: false, created: Date.now(), links: [], start: "", mine: false };
   }
   function newList(title) { return { id: uid(), title: title, archived: false, cards: [] }; }
   function newBoard(title, bg) {
@@ -215,6 +218,7 @@
           c.comments = Array.isArray(c.comments) ? c.comments : [];
           c.due = c.due || ""; c.dueComplete = !!c.dueComplete; c.cover = migrateColor(c.cover || "", OLD_COVERS, COVER_COLORS);
           delete c.parentId; c.links = Array.isArray(c.links) ? c.links : [];
+          c.start = /^\d{4}-\d{2}-\d{2}$/.test(c.start || "") ? c.start : ""; c.mine = !!c.mine;
         });
       });
     });
@@ -355,6 +359,7 @@
     else if ((m = /^#\/docs\/s\/([^\/?]+)(\/trash)?/.exec(hs)) && findSpace(m[1])) route = { view: m[2] ? "trash" : "space", spaceId: m[1] };
     else if ((m = /^#\/docs\/search(?:\/(.*))?$/.exec(hs))) { var q = ""; try { q = decodeURIComponent(m[1] || ""); } catch (e) { q = m[1] || ""; } route = { view: "search", q: q }; }
     else if (/^#\/docs/.test(hs)) route = { view: "docs" };
+    else if ((m = /^#\/(mywork|calendar|timeline|backup)(?:\/(\d{4}-\d{2}(?:-\d{2})?))?(?:\/c\/([^\/]+))?/.exec(hs))) route = { view: m[1], date: m[2] || "", cardId: m[3] && findCard(m[3]) ? m[3] : null };
     else if ((m = /^#\/b\/([^\/]+)(?:\/c\/([^\/]+))?/.exec(hs)) && findBoard(m[1])) { route = { view: "board", boardId: m[1], cardId: m[2] || null }; }
     else route = { view: "home", boardId: null, cardId: null };
     if (!(route.view === "page" && route.mode === "edit")) editSession = null;
@@ -376,13 +381,28 @@
   var lastRouteKey = "";
   function render() {
     var app = $("#app");
-    var board = route.view === "board" ? findBoard(route.boardId) : null;
-    var docs = isDocsRoute();
-    document.title = board ? board.title + " | " + STACK_NAME : docs ? docsTitle() : "Boards | " + STACK_NAME;
-    $("#nav-boards").classList.toggle("active", !docs);
-    $("#nav-docs").classList.toggle("active", docs);
-    document.body.classList.toggle("on-docs", docs);
     var routeKey = JSON.stringify(route);
+    var board = route.view === "board" ? findBoard(route.boardId) : null;
+    var docs = isDocsRoute(), extra = isExtraRoute();
+    document.title = board ? board.title + " | " + STACK_NAME : docs ? docsTitle() : extra ? EXTRA_TITLES[route.view] + " | " + APP_NAME : "Boards | " + STACK_NAME;
+    $("#nav-boards").classList.toggle("active", !docs && !extra);
+    $("#nav-docs").classList.toggle("active", docs);
+    $("#nav-mywork").classList.toggle("active", route.view === "mywork");
+    $("#nav-calendar").classList.toggle("active", route.view === "calendar" || route.view === "timeline");
+    $("#backup-btn").classList.toggle("active", route.view === "backup");
+    if (extra) {
+      document.body.classList.remove("on-board", "on-docs");
+      document.body.style.background = "";
+      var sameExtra = routeKey === lastRouteKey || (lastRouteKey && JSON.parse(lastRouteKey).view === route.view);
+      var scroller = $(".extra-scroll"), keepY = sameExtra && scroller ? scroller.scrollTop : 0;
+      app.innerHTML = "";
+      app.appendChild(renderExtra());
+      lastRouteKey = routeKey;
+      if ($(".extra-scroll")) $(".extra-scroll").scrollTop = keepY;
+      renderModal();
+      return;
+    }
+    document.body.classList.toggle("on-docs", docs);
     if (docs) {
       document.body.classList.remove("on-board");
       document.body.style.background = "";
@@ -599,8 +619,8 @@
     var labels = board.labels.filter(function (l) { return c.labels.indexOf(l.id) >= 0; });
     var badges = h("div", { class: "card-badges" });
     var ds = dueState(c);
-    if (c.due) badges.appendChild(h("span", { class: "badge" + (ds ? " due-" + ds : ""), title: "Due date" },
-      icon(ds === "complete" ? "check" : "clock"), fmtDue(c.due, false)));
+    if (c.due) badges.appendChild(h("span", { class: "badge" + (ds ? " due-" + ds : ""), title: c.start ? "Start and due dates" : "Due date" },
+      icon(ds === "complete" ? "check" : "clock"), (c.start && c.start !== c.due.slice(0, 10) ? fmtDue(c.start, false) + " \u2013 " : "") + fmtDue(c.due, false)));
     if (c.desc.trim()) badges.appendChild(h("span", { class: "badge", title: "This card has a description." }, icon("desc")));
     if (c.comments.length) badges.appendChild(h("span", { class: "badge", title: "Comments" }, icon("comment"), String(c.comments.length)));
     var total = 0, doneCt = 0, worst = "";
@@ -626,6 +646,7 @@
         return h("span", { class: "card-label", style: { background: labelHex(l.color), color: isDarkLabel(l.color) ? "#fff" : "" }, title: l.name || colorName(l.color) }, l.name || "");
       })) : null;
 
+    if (c.mine) badges.appendChild(h("span", { class: "me-chip", title: "Assigned to me" }, "Me"));
     var el = h("div", { class: "card", "data-card-id": c.id },
       c.cover ? h("div", { class: "card-cover", style: { background: c.cover } }) : null,
       h("div", { class: "card-body" }, labelsEl, h("div", { class: "card-title" }, c.title), badges));
@@ -716,7 +737,7 @@
         h("button", { class: "menu-item", onclick: function () { closePopover(); archivedPopover(anchor, board); } }, "Archived items"),
         h("hr"),
         h("button", { class: "menu-item", onclick: function () { exportJson(board.title, { version: 1, boards: [board] }); } }, "Export this board (JSON)"),
-        h("button", { class: "menu-item", onclick: function () { exportJson("all-boards", state); } }, "Export everything (backup)"),
+        h("button", { class: "menu-item", onclick: function () { closePopover(); go("#/backup"); } }, "Backup and restore everything\u2026"),
         h("button", { class: "menu-item", onclick: function () { importJson(); } }, "Import boards from JSON…"),
         h("hr"),
         h("button", { class: "menu-item", onclick: function () {
@@ -748,40 +769,43 @@
       var f = inp.files[0]; if (!f) return;
       var r = new FileReader();
       r.onload = function () {
-        try {
-          var raw = JSON.parse(r.result), hadDocs = Array.isArray(raw.spaces);
-          var data = normalize(raw);
-          var n = 0;
-          var map = reidCards(data.boards, true);
-          data.boards.forEach(function (b) {
-            if (findBoard(b.id)) b.id = uid();  // never overwrite an existing board
-            state.boards.push(b); n++;
-          });
-          var np = 0;
-          if (hadDocs) {
-            var sMap = {}, pMap = {};
-            data.spaces.forEach(function (s) { sMap[s.id] = uid(); });
-            data.pages.forEach(function (p) { pMap[p.id] = uid(); });
-            data.spaces.forEach(function (s) { s.id = sMap[s.id]; state.spaces.push(s); });
-            data.pages.forEach(function (p) {
-              if (!sMap[p.spaceId]) return;
-              p.id = pMap[p.id]; p.spaceId = sMap[p.spaceId]; p.parentId = p.parentId ? pMap[p.parentId] || null : null;
-              p.cardIds = p.cardIds.map(function (id) { return map[id]; }).filter(Boolean);
-              p.body = p.body.replace(/(#\/b\/)([^\/\s)]+)(\/c\/)([A-Za-z0-9]+)/g, function (a, x, bid, y, cid) {
-                if (!map[cid]) return a;
-                var f = null; data.boards.forEach(function (b) { b.lists.forEach(function (l) { l.cards.forEach(function (c) { if (c.id === map[cid]) f = b; }); }); });
-                return f ? x + f.id + y + map[cid] : a;
-              });
-              state.pages.push(p); np++;
-            });
-            Object.keys(data.files).forEach(function (k) { state.files[k] = data.files[k]; });
-          }
-          closePopover(); commit(); toast(n + " board(s)" + (hadDocs ? " and " + np + " page(s)" : "") + " imported.");
-        } catch (e) { alert("That file is not a valid " + APP_NAME + " export."); }
+        try { mergeData(JSON.parse(r.result)); }
+        catch (e) { alert("That file is not a valid " + APP_NAME + " export."); }
       };
       r.readAsText(f);
     });
     inp.click();
+  }
+  // Adds the boards (and docs, if any) from an export or backup next to what is already here.
+  function mergeData(raw) {
+    var hadDocs = Array.isArray(raw.spaces);
+    var data = normalize(raw);
+    var n = 0;
+    var map = reidCards(data.boards, true);
+    data.boards.forEach(function (b) {
+      if (findBoard(b.id)) b.id = uid();  // never overwrite an existing board
+      state.boards.push(b); n++;
+    });
+    var np = 0;
+    if (hadDocs) {
+      var sMap = {}, pMap = {};
+      data.spaces.forEach(function (s) { sMap[s.id] = uid(); });
+      data.pages.forEach(function (p) { pMap[p.id] = uid(); });
+      data.spaces.forEach(function (s) { s.id = sMap[s.id]; state.spaces.push(s); });
+      data.pages.forEach(function (p) {
+        if (!sMap[p.spaceId]) return;
+        p.id = pMap[p.id]; p.spaceId = sMap[p.spaceId]; p.parentId = p.parentId ? pMap[p.parentId] || null : null;
+        p.cardIds = p.cardIds.map(function (id) { return map[id]; }).filter(Boolean);
+        p.body = p.body.replace(/(#\/b\/)([^\/\s)]+)(\/c\/)([A-Za-z0-9]+)/g, function (a, x, bid, y, cid) {
+          if (!map[cid]) return a;
+          var f = null; data.boards.forEach(function (b) { b.lists.forEach(function (l) { l.cards.forEach(function (c) { if (c.id === map[cid]) f = b; }); }); });
+          return f ? x + f.id + y + map[cid] : a;
+        });
+        state.pages.push(p); np++;
+      });
+      Object.keys(data.files).forEach(function (k) { state.files[k] = data.files[k]; });
+    }
+    closePopover(); commit(); toast(n + " board(s)" + (hadDocs ? " and " + np + " page(s)" : "") + " imported.");
   }
 
   function archivedPopover(anchor, board) {
@@ -1038,10 +1062,13 @@
   // ------------------------------------------------------------------ card modal
   function openCard(cardId) {
     var f = findCard(cardId); if (!f) return;
-    go("#/b/" + f.board.id + "/c/" + cardId);
+    // From My Work or the calendar the card opens on top of that page, so closing it goes back there.
+    if (isExtraRoute() && route.view !== "backup") go(extraHash(route.view, route.date) + "/c/" + cardId);
+    else go("#/b/" + f.board.id + "/c/" + cardId);
   }
   function closeCard() {
     if (route.view === "board") go("#/b/" + route.boardId);
+    else if (isExtraRoute()) go(extraHash(route.view, route.date));
   }
 
   var descEditing = false;
@@ -1050,7 +1077,7 @@
   function renderModal() {
     var root = $("#modal-root");
     var f = route.cardId ? findCard(route.cardId) : null;
-    if (!f || f.board.id !== route.boardId) { root.innerHTML = ""; modalCardId = null; descEditing = false; return; }
+    if (!f || (route.view === "board" ? f.board.id !== route.boardId : !isExtraRoute())) { root.innerHTML = ""; modalCardId = null; descEditing = false; return; }
     if (modalCardId !== f.card.id) { descEditing = false; addingItemTo = null; modalCardId = f.card.id; }
     var overlay = $(".modal-overlay", root);
     var scrollTop = overlay ? overlay.scrollTop : 0;
@@ -1080,7 +1107,8 @@
     });
     var listLink = h("a", { onclick: function (e) { movePopover(e.currentTarget, board, list, card); } }, list.title);
     modal.appendChild(h("div", { class: "modal-head" }, h("div", { class: "sec-icon", html: ICONS.card }),
-      h("div", { class: "modal-title-wrap" }, titleTa, h("div", { class: "modal-sub" }, "in list ", listLink))));
+      h("div", { class: "modal-title-wrap" }, titleTa, h("div", { class: "modal-sub" }, "in list ", listLink,
+        route.view !== "board" ? [" on board ", h("a", { onclick: function () { go("#/b/" + board.id + "/c/" + card.id); } }, board.title)] : null))));
 
     var main = h("div", { class: "modal-main" });
     var side = h("div", { class: "modal-side" });
@@ -1088,6 +1116,10 @@
     // labels + due
     var meta = h("div", { class: "meta-row" });
     var cardLabels = board.labels.filter(function (l) { return card.labels.indexOf(l.id) >= 0; });
+    if (card.mine) {
+      meta.appendChild(h("div", { class: "meta-block" }, h("h5", null, "Assigned"),
+        h("div", { class: "meta-labels" }, h("span", { class: "me-chip big", title: "Assigned to me. It shows on My Work." }, "Me"))));
+    }
     if (cardLabels.length) {
       meta.appendChild(h("div", { class: "meta-block" }, h("h5", null, "Labels"),
         h("div", { class: "meta-labels" }, cardLabels.map(function (l) {
@@ -1098,12 +1130,12 @@
     if (card.due) {
       var ds = dueState(card);
       var tagText = { complete: "Complete", overdue: "Overdue", soon: "Due soon" }[ds];
-      meta.appendChild(h("div", { class: "meta-block" }, h("h5", null, "Due date"),
+      meta.appendChild(h("div", { class: "meta-block" }, h("h5", null, card.start ? "Dates" : "Due date"),
         h("div", { class: "due-box" },
           h("input", { type: "checkbox", checked: card.dueComplete, title: "Mark complete",
             onchange: function (e) { card.dueComplete = e.target.checked; refreshModal(); } }),
           h("button", { class: "due-btn", onclick: function (e) { datesPopover(e.currentTarget, card); } },
-            fmtDue(card.due, true), tagText ? h("span", { class: "due-tag " + ds }, tagText) : null, "▾"))));
+            (card.start && card.start !== card.due.slice(0, 10) ? fmtDue(card.start, false) + " \u2013 " : "") + fmtDue(card.due, true), tagText ? h("span", { class: "due-tag " + ds }, tagText) : null, "▾"))));
     }
     if (meta.childNodes.length) main.appendChild(meta);
 
@@ -1181,6 +1213,7 @@
     // sidebar
     function sbtn(name, text, fn, cls) { return h("button", { class: "side-btn" + (cls ? " " + cls : ""), onclick: fn }, icon(name), text); }
     side.appendChild(h("h4", null, "Add to card"));
+    side.appendChild(sbtn("person", card.mine ? "Unassign me" : "Assign to me", function () { card.mine = !card.mine; refreshModal(); }));
     side.appendChild(sbtn("label", "Labels", function (e) { labelsPopover(e.currentTarget, board, card); }));
     side.appendChild(sbtn("check", "Tasks", function (e) {
       if (!card.checklists.length) { var cl = { id: uid(), title: "Tasks", items: [] }; card.checklists.push(cl); addingItemTo = cl.id; refreshModal(); }
@@ -1445,18 +1478,28 @@
     var d = parseDue(card.due) || (function () { var t = new Date(Date.now() + 86400000); t.setHours(17, 0, 0, 0); return t; })();
     var dateIn = h("input", { type: "date", class: "text-input", value: d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) });
     var timeIn = h("input", { type: "time", class: "text-input", value: pad(d.getHours()) + ":" + pad(d.getMinutes()) });
+    var hasStart = h("input", { type: "checkbox", checked: !!card.start });
+    var startIn = h("input", { type: "date", class: "text-input", value: card.start || ymd(new Date()), disabled: !card.start });
+    hasStart.addEventListener("change", function () { startIn.disabled = !hasStart.checked; });
+    var err = h("div", { class: "muted", style: { color: "var(--danger-text)" } });
     openPopover(anchor, "Dates", h("div", null,
       h("label", { class: "field-label" }, "Due date"),
       h("div", { class: "row" }, dateIn, timeIn),
+      h("label", { class: "field-label row", style: { gap: "6px" } }, hasStart, "Start date (shows as a bar on the timeline)"),
+      startIn, err,
       h("div", { class: "actions" },
         h("button", { class: "btn-primary", style: { flex: 1 }, onclick: function () {
           if (!dateIn.value) return;
-          card.due = dateIn.value + "T" + (timeIn.value || "17:00"); closePopover(); refreshModal();
+          if (hasStart.checked && startIn.value && startIn.value > dateIn.value) { err.textContent = "The start date is after the due date."; return; }
+          card.due = dateIn.value + "T" + (timeIn.value || "17:00");
+          card.start = hasStart.checked && startIn.value ? startIn.value : "";
+          closePopover(); refreshModal();
         } }, "Save"),
         h("button", { class: "btn", style: { flex: 1, justifyContent: "center" }, onclick: function () {
-          card.due = ""; card.dueComplete = false; closePopover(); refreshModal();
+          card.due = ""; card.dueComplete = false; card.start = ""; closePopover(); refreshModal();
         } }, "Remove"))));
   }
+  function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
 
   function addChecklistPopover(anchor, card) {
     var inp = h("input", { class: "text-input", value: "Tasks", maxlength: 512 });
@@ -2942,6 +2985,50 @@
     return { spaces: [s], pages: [welcome, guide, notes, first] };
   }
 
+  // ---------- My Work, Calendar, Timeline and Backup pages
+  // Their code lives in separate files (planner.js, backup.js) that the browser only loads
+  // the first time one of these pages is opened, so the boards and docs stay as light as before.
+  var EXTRA_TITLES = { mywork: "My Work", calendar: "Calendar", timeline: "Timeline", backup: "Backup and restore" };
+  var EXTRA_FILES = { mywork: "planner.js", calendar: "planner.js", timeline: "planner.js", backup: "backup.js" };
+  var extraViews = {};      // filled in by the extra files: extraViews[view](api) returns the page element
+  var extraLoading = {};
+  function isExtraRoute() { return !!EXTRA_TITLES[route.view]; }
+  function extraHash(view, date) { return "#/" + view + (date ? "/" + date : ""); }
+  function renderExtra() {
+    var fn = extraViews[route.view];
+    if (fn) {
+      try { return fn(api); }
+      catch (e) { console.error(e); return h("div", { class: "extra-scroll" }, h("p", { class: "extra-msg" }, "Something went wrong showing this page: " + e.message)); }
+    }
+    var file = EXTRA_FILES[route.view];
+    if (!extraLoading[file]) {
+      extraLoading[file] = true;
+      var sc = document.createElement("script");
+      sc.src = file;
+      sc.onload = function () { if (isExtraRoute()) render(); };
+      sc.onerror = function () { extraLoading[file] = false; setStatus("Could not load " + file + ". Is the " + APP_NAME + " window still running?", true); };
+      document.body.appendChild(sc);
+    }
+    return h("div", { class: "extra-scroll" }, h("p", { class: "extra-msg" }, "Loading\u2026"));
+  }
+  // What the extra files may use. They never keep their own copy of the data.
+  var api = {
+    registerView: function (name, fn) { extraViews[name] = fn; },
+    get state() { return state; },
+    get route() { return route; },
+    get useLocal() { return useLocal; },
+    PREVIEW: PREVIEW, APP_NAME: APP_NAME, STACK_NAME: STACK_NAME, LOG_NAME: LOG_NAME, MONTHS: MONTHS, ICONS: ICONS,
+    h: h, $: $, $all: $all, icon: icon, uid: uid, pad: pad, ymd: ymd, go: go, render: render, commit: commit,
+    scheduleSave: scheduleSave, setStatus: setStatus, toast: toast, openPopover: openPopover, closePopover: closePopover,
+    findCard: findCard, findBoard: findBoard, allCards: allCards, isCardDone: isCardDone, isDoneList: isDoneList,
+    labelHex: labelHex, isDarkLabel: isDarkLabel, colorName: colorName, parseDue: parseDue, fmtDue: fmtDue,
+    dueState: dueState, taskDueState: taskDueState, bgCss: bgCss, newCard: newCard, openCard: openCard,
+    extraHash: extraHash, normalize: normalize, mergeData: mergeData, downloadBlob: downloadBlob, timeAgo: timeAgo,
+    replaceState: function (data) { state = normalize(data); purgeRefs(); filterText = ""; scheduleSave(); },
+    flushSave: function () { clearTimeout(saveTimer); doSave(); }
+  };
+  window.CairnExtras = function (register) { register(api); };
+
   // ---------- light / dark theme
   var THEME_KEY = "cairn-theme";
   var ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
@@ -2967,6 +3054,9 @@
   $("#home-btn").addEventListener("click", function () { go("#/"); });
   $("#nav-boards").addEventListener("click", function () { go("#/"); });
   $("#nav-docs").addEventListener("click", function () { go("#/docs"); });
+  $("#nav-mywork").addEventListener("click", function () { go("#/mywork"); });
+  $("#nav-calendar").addEventListener("click", function () { go(route.view === "timeline" ? "#/timeline" : "#/calendar"); });
+  $("#backup-btn").addEventListener("click", function () { go("#/backup"); });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "e" && e.key !== "E" || e.ctrlKey || e.metaKey || e.altKey) return;
     var tag = (e.target.tagName || "").toLowerCase();
@@ -2979,7 +3069,7 @@
     parseHash();
     render();
   }
-  if (PREVIEW) { start(null); setStatus("Preview \u2013 changes are not saved"); return; }
+  if (PREVIEW) { start(window.CAIRN_PREVIEW_DATA || null); setStatus("Preview \u2013 changes are not saved"); return; }
   fetch("/api/data", { cache: "no-store" })
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function (res) {
