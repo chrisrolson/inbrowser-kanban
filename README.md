@@ -23,6 +23,22 @@ No installs. No accounts. No internet. No licenses. Just Python 3 and a web brow
 - **Familiar.** If you have used a card-and-list board before, you already know how to use Cairn:
   drag cards between lists, click a card to open it.
 
+## Why "Cairn"?
+
+A **cairn** is a small stack of stones that hikers build to mark the trail. Each person who passes
+adds a stone, and together they show everyone who comes after which way to go. That's the idea behind
+this app: small pieces of work and know-how, stacked up in one place, so you and your teammates can
+always find the path.
+
+Each part of the suite follows the trail theme:
+
+- **Stack:** the stones themselves. Your work, stacked card by card into lists and boards.
+- **Log:** the trail log, where you write down what you learned so the next person doesn't have to
+  figure it out again.
+- **Camp:** where you are right now. Your own base camp, showing what needs you today.
+- **Trail:** the route ahead. Every date laid out on a calendar and timeline.
+- **Cache:** supplies stored somewhere safe. Your backups, ready when you need them.
+
 ## The Cairn suite at a glance
 
 | | Product | What it's for | Where to find it |
