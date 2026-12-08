@@ -922,3 +922,4 @@ input.space-name-input { font-size: 26px; font-weight: 700; padding: 2px 8px; bo
 .pl-bar.point .pl-bar-text { position: absolute; left: calc(100% + 6px); color: var(--text); text-shadow: none; font-weight: 500; overflow: visible; pointer-events: none; }
 .pl-bar.point.done .pl-bar-text { text-decoration: line-through; color: var(--text-faint); }
 .pl-bar.point .pl-bar-h { flex-basis: 50%; }
+.pl-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }

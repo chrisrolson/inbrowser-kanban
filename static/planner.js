@@ -1,4 +1,4 @@
-/* Cairn - My Work, Calendar and Timeline pages. Plain JavaScript, no libraries.
+/* Cairn Camp (My Work) and Cairn Trail (calendar and timeline) pages. Plain JavaScript, no libraries.
    Loaded by app.js the first time one of these pages is opened. It reads the same data as the
    boards (nothing is copied), so a change here is a change on the board and the other way round. */
 (function () {
@@ -91,7 +91,7 @@
       }));
     }
     function pageHead(title, sub, right) {
-      return h("div", { class: "pl-head" }, h("div", null, h("h1", null, title), sub ? h("p", { class: "pl-sub" }, sub) : null), h("div", { class: "pl-head-right" }, right));
+      return h("div", { class: "pl-head" }, h("div", null, h("div", { class: "pl-eyebrow" }, "My Work"), h("h1", null, title), sub ? h("p", { class: "pl-sub" }, sub) : null), h("div", { class: "pl-head-right" }, right));
     }
     function segmented(options, value, onPick) {
       return h("div", { class: "pl-seg", role: "group" }, options.map(function (o) {
@@ -167,7 +167,7 @@
       }
       var nothing = !open.length;
       var page = h("div", { class: "pl-page mywork" },
-        pageHead("My Work", mineOnly ? "Cards assigned to you, and their tasks, across your boards." : "Everything due, overdue or assigned to you across your boards.",
+        pageHead(A.CAMP_NAME, mineOnly ? "Cards assigned to you, and their tasks, across your boards." : "Everything due, overdue or assigned to you across your boards.",
           [whoSeg, boardSel]),
         stats,
         backupNudge(),
@@ -223,7 +223,7 @@
       } }, icon("filter"), shownCount === boards.length ? "All boards" : shownCount + " of " + boards.length + " boards");
     }
     function calToolbar(view, label, prev, next, todayHash) {
-      return h("div", { class: "pl-toolbar" },
+      return h("div", null, h("div", { class: "pl-eyebrow" }, A.TRAIL_NAME + " \u00b7 " + (view === "calendar" ? "Calendar" : "Timeline")), h("div", { class: "pl-toolbar" },
         h("div", { class: "pl-nav" },
           h("button", { class: "btn icon-only", title: "Previous", onclick: function () { A.go(prev); } }, icon("back")),
           h("button", { class: "btn", onclick: function () { A.go(todayHash); } }, "Today"),
@@ -231,7 +231,7 @@
           h("h1", null, label)),
         h("div", { class: "pl-head-right" },
           boardFilterButton(),
-          segmented([["calendar", "Month"], ["timeline", "Timeline"]], view, function (v) { if (v !== view) A.go("#/" + v); })));
+          segmented([["calendar", "Month"], ["timeline", "Timeline"]], view, function (v) { if (v !== view) A.go("#/" + v); }))));
     }
 
     function chip(it) {
