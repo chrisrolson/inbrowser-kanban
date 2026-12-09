@@ -923,3 +923,50 @@ input.space-name-input { font-size: 26px; font-weight: 700; padding: 2px 8px; bo
 .pl-bar.point.done .pl-bar-text { text-decoration: line-through; color: var(--text-faint); }
 .pl-bar.point .pl-bar-h { flex-basis: 50%; }
 .pl-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+
+/* Outlook calendars on Cairn Trail */
+.pl-dot.round { border-radius: 50%; }
+.pl-pick-head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-faint); padding: 2px 4px 4px; }
+.pl-chip.event { background: transparent; border-left-width: 3px; color: var(--text); padding-left: 5px; }
+.pl-chip.event:hover, .pl-chip.event:focus { background: var(--hover); }
+.pl-chip.event .pl-chip-time { font-weight: 600; color: var(--text-faint); }
+.pl-chip.event.allday { font-weight: 600; }
+.pl-chip.event.tentative .pl-chip-text, .pl-chip.event.free .pl-chip-text { font-style: italic; color: var(--text-subtle); }
+.pl-chip.event.tentative { border-left-style: dashed; }
+.pl-bar.event { cursor: pointer; box-shadow: none; font-weight: 500; opacity: .9; }
+.pl-bar.event:hover { opacity: 1; }
+.pl-bar.event.tentative, .pl-bar.event.free { opacity: .55; }
+.pl-bar.event.point { font-size: 10px; justify-content: center; }
+.pl-tl-name.event .pl-tl-name-text { color: var(--text-subtle); }
+.pl-page.file-drop { outline: 3px dashed var(--focus); outline-offset: 6px; border-radius: 8px; }
+.popover:has(.pl-event) { width: 340px; max-width: 92vw; }
+.pl-event { display: flex; flex-direction: column; gap: 8px; }
+.pl-event-title { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; line-height: 1.3; }
+.pl-event-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--text-subtle); }
+.pl-event-row .ico svg { width: 15px; height: 15px; display: block; margin-top: 1px; }
+.pl-event-row a { color: var(--accent); }
+.pl-event-row .muted { color: var(--text-faint); }
+.pl-event-desc { font-size: 12px; white-space: pre-wrap; background: var(--surface-sunken); border-radius: 6px; padding: 8px 10px; max-height: 160px; overflow: auto; color: var(--text-subtle); }
+.pl-event-foot { font-size: 11px; color: var(--text-faint); }
+.pl-event .actions { display: flex; gap: 8px; align-items: center; }
+.pl-event .btn-primary { display: inline-flex; align-items: center; gap: 6px; }
+.pl-event .btn-primary .ico svg { width: 14px; height: 14px; display: block; }
+.popover:has(.pl-cals) { width: 440px; max-width: 92vw; }
+.pl-cals { display: flex; flex-direction: column; gap: 6px; }
+.pl-cal { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: 6px; }
+.pl-cal:hover { background: var(--hover); }
+.pl-cal.off .pl-cal-main { opacity: .55; }
+.pl-cal-color { width: 18px; height: 18px; border-radius: 50%; border: 0; padding: 0; flex: 0 0 18px; cursor: pointer; }
+.pl-cal-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pl-cal-name.text-input { padding: 2px 6px; margin: 0; font-weight: 600; border-color: transparent; background: transparent; }
+.pl-cal-name.text-input:hover, .pl-cal-name.text-input:focus { border-color: var(--border); background: var(--surface); }
+.pl-cal-meta { font-size: 11px; color: var(--text-faint); padding: 0 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-cal .btn.subtle { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 4px 6px; }
+.pl-cal .ico svg { width: 14px; height: 14px; display: block; }
+.pl-cals-empty { margin: 0 0 4px; line-height: 1.45; font-size: 13px; }
+.pl-cals-actions .btn-primary { display: inline-flex; align-items: center; gap: 6px; }
+.pl-cals-actions .ico svg { width: 14px; height: 14px; display: block; }
+.pl-cals-help { font-size: 12px; color: var(--text-subtle); margin-top: 4px; }
+.pl-cals-help summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.pl-cals-help ol { margin: 6px 0 0; padding-left: 18px; line-height: 1.5; }
+.pl-head-right .btn .ico svg { width: 15px; height: 15px; }

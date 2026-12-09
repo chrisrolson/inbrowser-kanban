@@ -25,11 +25,12 @@
       });
       (d.pages || []).forEach(function (p) { if (!p.deleted) pages++; });
       pictures += Object.keys(d.files || {}).length;
-      return { boards: boards, cards: cards, spaces: (d.spaces || []).length, pages: pages, pictures: pictures };
+      return { boards: boards, cards: cards, spaces: (d.spaces || []).length, pages: pages, pictures: pictures, calendars: (d.calendars || []).length };
     }
     function countText(c) {
       function n(x, one, many) { return x + " " + (x === 1 ? one : many); }
-      return [n(c.boards, "board", "boards"), n(c.cards, "card", "cards"), n(c.pages, "Log page", "Log pages"), n(c.pictures, "picture", "pictures")].join(", ");
+      return [n(c.boards, "board", "boards"), n(c.cards, "card", "cards"), n(c.pages, "Log page", "Log pages"), n(c.pictures, "picture", "pictures")]
+        .concat(c.calendars ? [n(c.calendars, "Outlook calendar", "Outlook calendars")] : []).join(", ");
     }
 
     // ------------------------------------------------------------ download
@@ -185,11 +186,13 @@
         { name: "Board pictures", color: "#f5a15b", size: 0 },
         { name: "Log pages", color: "#6fa8f0", size: 0 },
         { name: "Page history", color: "#a996e8", size: 0 },
-        { name: "Pictures in pages", color: "#ef7a6f", size: 0 }
+        { name: "Pictures in pages", color: "#ef7a6f", size: 0 },
+        { name: "Outlook calendars", color: "#3d7fc4", size: 0 }
       ];
       s.boards.forEach(function (b) { parts[1].size += (b.bgImage || "").length; parts[0].size += sizeOf(b) - (b.bgImage || "").length; });
       s.pages.forEach(function (p) { var hs = sizeOf(p.history); parts[3].size += hs; parts[2].size += sizeOf(p) - hs; });
       Object.keys(s.files).forEach(function (k) { parts[4].size += (s.files[k] || "").length; });
+      (s.calendars || []).forEach(function (c) { parts[5].size += sizeOf(c); });
       var total = parts.reduce(function (a, p) { return a + p.size; }, 0) || 1;
       var biggest = parts.slice().sort(function (a, b) { return b.size - a.size; })[0];
       var limit = A.useLocal ? 5 * 1024 * 1024 : 0;

@@ -46,7 +46,7 @@ Each part of the suite follows the trail theme:
 | 🗂️ | **[Cairn Stack](#cairn-stack--boards)** | Boards, lists and cards for tracking work | **Stack** in the top bar |
 | 📝 | **[Cairn Log](#cairn-log--notes-and-documentation)** | A Markdown wiki for notes, procedures and meeting minutes | **Log** in the top bar |
 | ✅ | **[Cairn Camp](#cairn-camp--my-work)** | Everything due, overdue or assigned to you, across every board | **Camp** in the top bar |
-| 📅 | **[Cairn Trail](#cairn-trail--calendar-and-timeline)** | A month calendar and a timeline of every due date | **Trail** in the top bar |
+| 📅 | **[Cairn Trail](#cairn-trail--calendar-and-timeline)** | A month calendar and a timeline of every due date, with your Outlook meetings alongside | **Trail** in the top bar |
 | 🛡️ | **[Cairn Cache](#cairn-cache--backup-and-restore)** | Backups, restores and moving to a new laptop | Shield button, top right |
 
 ---
@@ -218,6 +218,26 @@ to draw a bar from start to due.
 - **Drag a bar** to move it, or drag either end to change the start or due date.
 - **All boards** chooses which boards appear and whether tasks show.
 
+### Outlook calendars
+
+See your meetings, training and time off next to your due dates. Cairn reads a calendar file that
+Outlook saves (`.ics`); nothing connects to your mailbox, so there is nothing for IT to approve.
+
+![An Outlook meeting on the Cairn Trail calendar](docs/screenshots/trail-outlook-event.png)
+
+1. In Outlook (classic), open Calendar and choose **File > Save Calendar**.
+2. Click **More Options**, pick a date range (for example the next 3 months) and **Full details**, then **Save**.
+3. In Cairn Trail, click **Add Outlook calendar** (or **Calendars**) > **Import a calendar file**, or just drag the file onto the page.
+
+![Managing Outlook calendars in Cairn Trail](docs/screenshots/trail-outlook-calendars.png)
+
+- Repeating meetings, moved or cancelled occurrences, all-day events and time zones (including daylight saving) come through as Outlook shows them.
+- **Click an event** for its time, place, notes and Teams link, or **Make a card** from it.
+- **To refresh**, save the file from Outlook again and click **Update** (importing a file with the same calendar name does the same). Changed meetings update and deleted ones disappear; nothing is doubled up.
+- **Hide** a calendar with its tick box (or under **All boards**), change its colour, rename it, or remove it from Cairn. Outlook itself is never changed.
+- On the timeline, Outlook events show under the boards. All-day events (training, time off) show by default; tick **Show meetings on the timeline** under **All boards** to add the rest.
+- Imported calendars are part of your data, so Cairn Cache backups include them.
+
 ---
 
 ## Sharing docs with co-workers
@@ -303,6 +323,6 @@ Upgrading from the old InBrowser Kanban? On first start Cairn renames `kanban_da
 | `cairn_data.json` | Your data (created on first run, not in this repository) |
 | `backups/` | Automatic hourly copies (created on first run) |
 
-Cairn Camp, Trail and Cache live in their own small files (`planner.js`, `backup.js`) that only load
+Cairn Camp, Trail and Cache live in their own small files (`planner.js`, `ics.js`, `backup.js`) that only load
 the first time you open them, and they read the same data as the boards, so they add nothing to
 memory or storage until you use them.
