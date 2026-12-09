@@ -151,6 +151,9 @@
   var CAMP_NAME = "Cairn Camp";    // My Work: everything due or assigned to me
   var TRAIL_NAME = "Cairn Trail";  // calendar and timeline
   var CACHE_NAME = "Cairn Cache";  // backup and restore
+  var PACK_NAME = "Cairn Pack";    // tables: inventories, contacts, lists (pack.js)
+  var TRAILHEAD_NAME = "Cairn Trailhead";  // request form that turns into cards (trailhead.js)
+  var RANGER_NAME = "Cairn Ranger";  // board rules that tidy up on their own
   var PREVIEW = !!(window.CAIRN_PREVIEW || window.KANBAN_PREVIEW);
   // Settings saved under the old "inbrowser-kanban-*" names carry over to the new "cairn-*" names.
   try {
@@ -205,7 +208,7 @@
     if (!data || !Array.isArray(data.boards)) return sampleData();
     data.version = data.version || 1;
     data.boards.forEach(function (b) {
-      b.id = b.id || uid(); b.title = b.title || "Untitled board"; b.bg = migrateColor(b.bg || BACKGROUNDS[0], OLD_BACKGROUNDS, BACKGROUNDS); b.bgImage = b.bgImage || "";
+      b.id = b.id || uid(); b.title = b.title || "Untitled board"; b.template = !!b.template; b.bg = migrateColor(b.bg || BACKGROUNDS[0], OLD_BACKGROUNDS, BACKGROUNDS); b.bgImage = b.bgImage || "";
       b.labels = Array.isArray(b.labels) ? b.labels : defaultLabels();
       b.lists = Array.isArray(b.lists) ? b.lists : [];
       b.lists.forEach(function (l) {
@@ -237,6 +240,7 @@
       c.id = c.id || uid(); c.name = c.name || "Calendar"; c.color = c.color || "#3d7fc4";
       c.tz = c.tz && typeof c.tz === "object" ? c.tz : {}; c.importedAt = c.importedAt || Date.now();
     });
+    data.tables = Array.isArray(data.tables) ? data.tables : [];  // Cairn Pack tables (pack.js)
     data.files = data.files && typeof data.files === "object" && !Array.isArray(data.files) ? data.files : {};
     data.spaces.forEach(function (s) {
       s.id = s.id || uid(); s.name = s.name || "Untitled space"; s.color = s.color || SPACE_COLORS[0];
@@ -245,7 +249,7 @@
     data.pages.forEach(function (p) {
       p.id = p.id || uid(); p.title = p.title || "Untitled page"; p.body = typeof p.body === "string" ? p.body : "";
       p.parentId = p.parentId || null; p.cardIds = Array.isArray(p.cardIds) ? p.cardIds : [];
-      p.history = Array.isArray(p.history) ? p.history : []; p.deleted = p.deleted || 0;
+      p.history = Array.isArray(p.history) ? p.history : []; p.deleted = p.deleted || 0; p.template = !!p.template;
       p.created = p.created || Date.now(); p.updated = p.updated || p.created;
     });
     return data;
@@ -356,6 +360,7 @@
 
   // Every change goes through commit(): it saves and redraws.
   function commit(opts) {
+    runRules();
     scheduleSave();
     render(opts);
   }
@@ -368,6 +373,7 @@
     else if ((m = /^#\/docs\/s\/([^\/?]+)(\/trash)?/.exec(hs)) && findSpace(m[1])) route = { view: m[2] ? "trash" : "space", spaceId: m[1] };
     else if ((m = /^#\/docs\/search(?:\/(.*))?$/.exec(hs))) { var q = ""; try { q = decodeURIComponent(m[1] || ""); } catch (e) { q = m[1] || ""; } route = { view: "search", q: q }; }
     else if (/^#\/docs/.test(hs)) route = { view: "docs" };
+    else if ((m = /^#\/tables(?:\/([^\/]+))?/.exec(hs))) route = { view: "tables", tableId: m[1] || "" };
     else if ((m = /^#\/(mywork|calendar|timeline|backup)(?:\/(\d{4}-\d{2}(?:-\d{2})?))?(?:\/c\/([^\/]+))?/.exec(hs))) route = { view: m[1], date: m[2] || "", cardId: m[3] && findCard(m[3]) ? m[3] : null };
     else if ((m = /^#\/b\/([^\/]+)(?:\/c\/([^\/]+))?/.exec(hs)) && findBoard(m[1])) { route = { view: "board", boardId: m[1], cardId: m[2] || null }; }
     else route = { view: "home", boardId: null, cardId: null };
@@ -398,6 +404,7 @@
     $("#nav-docs").classList.toggle("active", docs);
     $("#nav-mywork").classList.toggle("active", route.view === "mywork");
     $("#nav-calendar").classList.toggle("active", route.view === "calendar" || route.view === "timeline");
+    $("#nav-pack").classList.toggle("active", route.view === "tables");
     $("#backup-btn").classList.toggle("active", route.view === "backup");
     if (extra) {
       document.body.classList.remove("on-board", "on-docs");
@@ -454,11 +461,12 @@
 
   // ---------- home
   function renderHome() {
-    var boards = state.boards.filter(function (b) { return !b.archived; });
+    var boards = state.boards.filter(function (b) { return !b.archived && !b.template; });
+    var templates = state.boards.filter(function (b) { return !b.archived && b.template; });
     var starred = boards.filter(function (b) { return b.starred; });
     function tile(b) {
       return h("button", { class: "board-tile", style: { background: bgCss(b) }, onclick: function () { go("#/b/" + b.id); } },
-        h("span", null, b.title),
+        h("span", null, b.title), b.template ? h("span", { class: "tile-tag" }, "Template") : null,
         h("span", { class: "tile-star" + (b.starred ? " on" : ""), title: b.starred ? "Unstar" : "Star",
           onclick: function (e) { e.stopPropagation(); b.starred = !b.starred; commit(); } }, b.starred ? "★" : "☆"));
     }
@@ -468,23 +476,30 @@
       starred.length ? [h("h2", null, "★ Starred boards"), h("div", { class: "board-grid" }, starred.map(tile))] : null,
       h("h2", null, "Your boards"),
       h("div", { class: "board-grid" }, boards.map(tile), newTile),
+      templates.length ? [h("h2", null, "Board templates"), h("div", { class: "board-grid" }, templates.map(tile))] : null,
       closed.length ? h("div", { style: { marginTop: "24px" } },
         h("button", { class: "btn", onclick: function (e) { closedBoardsPopover(e.currentTarget); } },
           "View closed boards (" + closed.length + ")")) : null
     ));
   }
-  function createBoardPopover(anchor) {
+  function createBoardPopover(anchor, templateId) {
     var pick = { bg: BACKGROUNDS[0], bgImage: "" };
     var input = h("input", { class: "text-input", placeholder: "Board title", maxlength: 200 });
     var create = h("button", { class: "btn-primary", disabled: true, onclick: submit }, "Create");
-    var grid = bgPicker(pick, function () {});
+    var grid = bgPicker(pick, function () { pick.touched = true; });
+    var tpls = state.boards.filter(function (b) { return b.template && !b.archived; });
+    var from = tpls.length ? h("select", null, h("option", { value: "" }, "Blank board (To Do, Doing, Done)"),
+      tpls.map(function (t) { return h("option", { value: t.id, selected: t.id === templateId }, t.title); })) : null;
     input.addEventListener("input", function () { create.disabled = !input.value.trim(); });
     input.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
     function submit() {
       var t = input.value.trim(); if (!t) return;
-      var b = newBoard(t, pick.bg); b.bgImage = pick.bgImage; state.boards.push(b); closePopover(); scheduleSave(); go("#/b/" + b.id);
+      var tpl = from && findBoard(from.value), b = tpl ? boardFromTemplate(tpl, t) : newBoard(t, pick.bg);
+      if (!tpl || pick.touched) { b.bg = pick.bg; b.bgImage = pick.bgImage; }
+      state.boards.push(b); closePopover(); scheduleSave(); go("#/b/" + b.id);
     }
     openPopover(anchor, "Create board", h("div", null,
+      from ? [h("label", { class: "field-label", style: { marginTop: 0 } }, "Start from"), from] : null,
       h("label", { class: "field-label" }, "Background"), grid,
       h("label", { class: "field-label" }, "Board title *"), input,
       h("div", { class: "actions" }, create)));
@@ -540,11 +555,13 @@
     });
 
     var header = h("div", { class: "board-header" },
-      titleBtn,
+      titleBtn, board.template ? h("span", { class: "tpl-badge", title: "Template boards are kept apart from your boards and stay out of Camp and Trail" }, "Template") : null,
       h("button", { class: "hbtn icon star" + (board.starred ? " on" : ""), title: board.starred ? "Unstar board" : "Star board",
         onclick: function () { board.starred = !board.starred; commit(); } }, board.starred ? "★" : "☆"),
       h("div", { class: "header-spacer" }),
       filter,
+      board.template ? h("button", { class: "hbtn", onclick: function (e) { createBoardPopover(e.currentTarget, board.id); } }, icon("plus"), "Use template") : null,
+      board.rules ? h("button", { class: "hbtn", title: RANGER_NAME + ": this board has rules", onclick: function (e) { rulesPopover(e.currentTarget, board); } }, icon("clock"), "Rules") : null,
       h("button", { class: "hbtn", title: "Open " + LOG_NAME + " (notes and docs)", onclick: function () { go("#/docs"); } }, icon("doc"), "Log"),
       h("button", { class: "hbtn", title: "Archived items", onclick: function (e) { archivedPopover(e.currentTarget, board); } },
         icon("archive"), "Archive"),
@@ -744,10 +761,17 @@
         h("button", { class: "menu-item", onclick: function () { show(bgMenu()); } }, "Change background"),
         h("button", { class: "menu-item", onclick: function () { closePopover(); labelsPopover(anchor, board, null); } }, "Labels"),
         h("button", { class: "menu-item", onclick: function () { closePopover(); archivedPopover(anchor, board); } }, "Archived items"),
+        h("button", { class: "menu-item", onclick: function () { closePopover(); rulesPopover(anchor, board); } }, "Rules (" + RANGER_NAME + ")\u2026"),
+        h("button", { class: "menu-item", onclick: function () { closePopover(); loadTool("trailhead", function (t) { t(anchor, board); }); } }, "Request form (" + TRAILHEAD_NAME + ")\u2026"),
         h("hr"),
-        h("button", { class: "menu-item", onclick: function () { exportJson(board.title, { version: 1, boards: [board] }); } }, "Export this board (JSON)"),
+        board.template ? [
+          h("button", { class: "menu-item", onclick: function () { closePopover(); createBoardPopover(anchor, board.id); } }, "Use this template\u2026"),
+          h("button", { class: "menu-item", onclick: function () { board.template = false; closePopover(); commit(); toast("This is now a regular board."); } }, "Turn into a regular board")
+        ] : h("button", { class: "menu-item", onclick: function () { saveAsTemplate(board); } }, "Save as template"),
+        h("button", { class: "menu-item", onclick: function () { exportJson(board.title, { version: 1, boards: [board] }); } },
+          board.template ? "Share this template (file)" : "Export this board (JSON)"),
         h("button", { class: "menu-item", onclick: function () { closePopover(); go("#/backup"); } }, CACHE_NAME + ": backup and restore\u2026"),
-        h("button", { class: "menu-item", onclick: function () { importJson(); } }, "Import boards from JSON…"),
+        h("button", { class: "menu-item", onclick: function () { importJson(); } }, "Import boards or templates from JSON…"),
         h("hr"),
         h("button", { class: "menu-item", onclick: function () {
           var copy = JSON.parse(JSON.stringify(board)); copy.id = uid(); copy.title = board.title + " (copy)"; copy.starred = false;
@@ -818,6 +842,7 @@
       if (state.calendars.some(function (x) { return x.id === c.id; })) c.id = uid();
       state.calendars.push(c);
     });
+    data.tables.forEach(function (t) { t.id = uid(); state.tables.push(t); });
     closePopover(); commit(); toast(n + " board(s)" + (hadDocs ? " and " + np + " page(s)" : "") + " imported.");
   }
 
@@ -864,6 +889,7 @@
         h("div", { class: "popover-title" }, title),
         h("button", { class: "icon-btn", title: "Close", onclick: closePopover }, icon("close"))),
       content);
+    if (opts && opts.wide) pop.classList.add("wide");
     $("#popover-root").appendChild(pop);
     var r = anchor.getBoundingClientRect();
     var top = r.bottom + 6, left = r.left;
@@ -1102,7 +1128,7 @@
     root.appendChild(overlay);
     overlay.scrollTop = scrollTop;
   }
-  function refreshModal() { scheduleSave(); render(); }
+  function refreshModal() { runRules(); scheduleSave(); render(); }
 
   function buildModal(board, list, card) {
     var modal = h("div", { class: "modal" });
@@ -1945,6 +1971,7 @@
     side.appendChild(h("button", { class: "side-btn-new", onclick: function () {
       var p = newPage(space.id, null); scheduleSave(); go("#/docs/p/" + p.id + "/edit");
     } }, icon("plus"), "Create page"));
+    side.appendChild(h("button", { class: "side-link", onclick: function (e) { pageTemplatePopover(e.currentTarget, space.id, null); } }, icon("copy"), "From template\u2026"));
     var trashed = state.pages.filter(function (p) { return p.deleted && p.spaceId === space.id; }).length;
     side.appendChild(h("button", { class: "side-link trash-link" + (route.view === "trash" ? " active" : ""), onclick: function () { go("#/docs/s/" + space.id + "/trash"); } },
       icon("trash"), "Trash" + (trashed ? " (" + trashed + ")" : "")));
@@ -2124,6 +2151,7 @@
     return h("div", { class: "doc-page" },
       h("div", { class: "space-header" }, spaceBadge(space, true), nameBtn, h("div", { class: "header-spacer" }),
         h("button", { class: "btn-primary", onclick: function () { var p = newPage(space.id, null); scheduleSave(); go("#/docs/p/" + p.id + "/edit"); } }, icon("plus"), "Create page"),
+        h("button", { class: "btn", title: "Start a page from a template, such as meeting notes", onclick: function (e) { pageTemplatePopover(e.currentTarget, space.id, null); } }, icon("copy"), "From template"),
         h("button", { class: "btn", title: "Send this space to a co-worker, or save it as a web page", onclick: function (e) { sharePopover(e.currentTarget, space, null); } }, icon("share"), "Share"),
         h("button", { class: "btn icon-only", title: "Space settings", onclick: function (e) { spaceMenu(e.currentTarget, space); } }, icon("dots"))),
       desc,
@@ -2164,16 +2192,17 @@
       page.body = MD.toggleTask(page.body, idx, checked); page.updated = Date.now(); commit();
     }, "page-body") : h("div", { class: "page-empty", onclick: function () { go("#/docs/p/" + page.id + "/edit"); } }, "This page is empty. Click here or press E to start writing.");
     if (page.body.trim()) body.addEventListener("dblclick", function (e) { if (!e.target.closest("a, input")) go("#/docs/p/" + page.id + "/edit"); });
-    var versions = page.history.length;
+    var versions = page.history.length, actionCount = page.deleted || page.template ? 0 : newActionItems(page).length;
     return h("div", { class: "doc-page" },
       h("div", { class: "page-top" }, crumbs, h("div", { class: "header-spacer" }),
         page.deleted ? null : h("div", { class: "page-actions" },
           h("button", { class: "btn-primary", title: "Edit (E)", onclick: function () { go("#/docs/p/" + page.id + "/edit"); } }, icon("pencil"), "Edit"),
+          actionCount ? h("button", { class: "btn", title: "Turn the open action items (- [ ] lines) on this page into cards", onclick: function (e) { notesToCardsPopover(e.currentTarget, page); } }, icon("board"), "Make " + actionCount + (actionCount === 1 ? " card" : " cards")) : null,
           h("button", { class: "btn", onclick: function (e) { linkCardToPagePopover(e.currentTarget, page); } }, icon("card"), "Link card"),
           h("button", { class: "btn", title: "Send this page to a co-worker, or save it as a web page", onclick: function (e) { sharePopover(e.currentTarget, space, page); } }, icon("share"), "Share"),
           h("button", { class: "btn icon-only", title: "More actions", onclick: function (e) { pageMenu(e.currentTarget, space, page); } }, icon("dots")))),
       h("h1", { class: "page-title" }, page.title),
-      h("div", { class: "page-meta" }, "Updated " + timeAgo(page.updated), " · Created " + fmtTime(page.created).replace(/, \d+:\d+ [AP]M$/, ""),
+      h("div", { class: "page-meta" }, page.template ? h("span", { class: "tpl-badge" }, "Template") : null, "Updated " + timeAgo(page.updated), " · Created " + fmtTime(page.created).replace(/, \d+:\d+ [AP]M$/, ""),
         versions ? [" · ", h("a", { onclick: function () { go("#/docs/p/" + page.id + "/history"); } }, versions + (versions === 1 ? " earlier version" : " earlier versions"))] : null),
       linked,
       body,
@@ -2221,6 +2250,9 @@
         closePopover(); scheduleSave(); go("#/docs/p/" + c.id);
       } }, "Copy page"),
       h("button", { class: "menu-item", onclick: function () { closePopover(); go("#/docs/p/" + page.id + "/history"); } }, "Page history"),
+      h("button", { class: "menu-item", onclick: function () { page.template = !page.template; closePopover(); commit();
+        toast(page.template ? "Saved as a template. Pick it from \u201cFrom template\u201d when you create a page." : "No longer a template."); } },
+        page.template ? "Stop using as a template" : "Use as a template"),
       h("hr"),
       h("button", { class: "menu-item", onclick: function () { sharePopover(anchor, space, page); } }, "Share or export\u2026"),
       h("button", { class: "menu-item", onclick: function () { closePopover(); window.print(); } }, "Print or save as PDF"),
@@ -2705,7 +2737,7 @@
       var body = portableBody(p.body, inSet);
       body.replace(/\(attachment:([A-Za-z0-9]+)\)/g, function (a, id) { if (state.files[id]) files[id] = state.files[id]; return a; });
       var parent = p.parentId && inSet[p.parentId] ? shareKey(findPage(p.parentId)) : null;
-      return { key: shareKey(p), parent: parent, title: p.title, body: body, created: p.created, updated: p.updated };
+      return { key: shareKey(p), parent: parent, title: p.title, body: body, created: p.created, updated: p.updated, template: p.template || undefined };
     });
     return { kind: SHARE_KIND, version: 1, exported: Date.now(),
       whole: pages.length && !pages[0].parentId && pages.length === treeOrder(space.id, null).length,
@@ -2890,6 +2922,7 @@
       var p = newPage(space.id, parentId, sp.title || "Untitled page", "");
       p.created = sp.created || now;
       if (keep) p.shareId = sp.key;
+      p.template = !!sp.template;
       keyToId[sp.key] = p.id; created.push({ page: p, src: sp });
     });
     function localBody(b) {
@@ -2998,11 +3031,152 @@
     return { spaces: [s], pages: [welcome, guide, notes, first] };
   }
 
+  // ---------- templates (boards and Log pages)
+  // A template is an ordinary board or page with template: true, so it shares and backs up like any other.
+  function boardFromTemplate(t, title) {
+    var b = JSON.parse(JSON.stringify(t));
+    b.id = uid(); b.title = title; b.template = false; b.starred = false; b.created = Date.now();
+    b.lists = b.lists.filter(function (l) { return !l.archived; });
+    b.lists.forEach(function (l) { l.id = uid(); l.cards = l.cards.filter(function (c) { return !c.archived; }); });
+    var listMap = {}; t.lists.forEach(function (l, i) { if (b.lists[i]) listMap[l.id] = b.lists[i].id; });
+    if (b.rules && b.rules.tasksDoneList) b.rules.tasksDoneList = listMap[b.rules.tasksDoneList] || "";
+    if (b.intake) b.intake.listId = listMap[b.intake.listId] || "";
+    reidCards([b], true);
+    return b;
+  }
+  function saveAsTemplate(board) {
+    var t = boardFromTemplate(board, board.title + " template");
+    t.template = true;
+    t.lists.forEach(function (l) { l.cards.forEach(function (c) {
+      c.comments = []; c.due = ""; c.start = ""; c.dueComplete = false; c.mine = false; delete c.doneAt; delete c.ruleMoved;
+      c.checklists.forEach(function (cl) { cl.items.forEach(function (i) { i.done = false; i.due = ""; }); });
+    }); });
+    state.boards.push(t); closePopover(); scheduleSave(); go("#/b/" + t.id);
+    toast("Template saved. Change it here; new boards can start from it.");
+  }
+  var MEETING_TEMPLATE = { title: "Meeting notes {date}", body: "**Date:** {date}  \n**Attendees:** \n\n## Agenda\n1. \n\n## Notes\n\n\n" +
+    "## Decisions\n- \n\n## Action items\n_One per line. Add @2026-01-31 for a due date and @me for " + CAMP_NAME + ", then click \u201cMake cards\u201d._\n- [ ] \n" };
+  function pageTemplatePopover(anchor, spaceId, parentId) {
+    var today = new Date(), date = MONTHS[today.getMonth()] + " " + today.getDate() + ", " + today.getFullYear();
+    function fill(s) { return s.replace(/\{date\}/g, date); }
+    function make(t) {
+      var p = newPage(spaceId, parentId, fill(t.title), fill(t.body));
+      closePopover(); scheduleSave(); go("#/docs/p/" + p.id + "/edit");
+    }
+    var mine = livePages().filter(function (p) { return p.template; });
+    openPopover(anchor, "Create from template", h("div", null,
+      h("button", { class: "menu-item", onclick: function () { make({ title: "Untitled page", body: "" }); } }, "Blank page"),
+      mine.some(function (p) { return /^meeting notes/i.test(p.title); }) ? null :
+        h("button", { class: "menu-item", onclick: function () { make(MEETING_TEMPLATE); } }, "Meeting notes (with action items)"),
+      mine.map(function (p) { return h("button", { class: "menu-item", onclick: function () { make(p); } }, p.title); }),
+      h("p", { class: "muted small" }, "Make your own: open a page, then ··· › Use as a template. {date} becomes today's date.")));
+  }
+
+  // ---------- meeting notes to cards: open "- [ ] " lines on a page become cards linked to it
+  function newActionItems(page) {
+    var have = {}, out = [], re = /^[ \t]*[-*+][ \t]+\[ \][ \t]+(.*\S)/gm, m;
+    page.cardIds.forEach(function (id) { var f = findCard(id); if (f) have[f.card.title.toLowerCase()] = 1; });
+    while ((m = re.exec(page.body))) {
+      var c = newCard(""), t = m[1], d = /(^|\s)@(\d{4}-\d{2}-\d{2})\b/.exec(t);
+      if (d) { c.due = d[2] + "T17:00"; t = t.replace(d[0], d[1]); }
+      if (/(^|\s)@me\b/i.test(t)) { c.mine = true; t = t.replace(/(^|\s)@me\b/i, "$1"); }
+      c.title = t.replace(/\s+/g, " ").trim();
+      if (c.title && !have[c.title.toLowerCase()]) { have[c.title.toLowerCase()] = 1; out.push(c); }
+    }
+    return out;
+  }
+  var notesDest = null;
+  function notesToCardsPopover(anchor, page) {
+    var items = newActionItems(page);
+    var last = notesDest && findBoard(notesDest.boardId), dest = destinationPicker(last || state.boards.filter(function (b) { return !b.archived && !b.template; })[0],
+      last ? findList(last, notesDest.listId) : null, null);
+    $all("option", dest.el).forEach(function (o) { o.textContent = o.textContent.replace(" (current)", ""); });
+    var boxes = items.map(function (c) {
+      var cb = h("input", { type: "checkbox", checked: true });
+      return { card: c, cb: cb, el: h("label", { class: "notes-item" }, cb, h("span", null, c.title),
+        c.due ? h("span", { class: "notes-meta" }, fmtDue(c.due)) : null, c.mine ? h("span", { class: "notes-meta" }, "me") : null) };
+    });
+    openPopover(anchor, "Make cards from action items", h("div", null,
+      h("div", { class: "notes-list" }, boxes.map(function (b) { return b.el; })),
+      dest.el,
+      h("div", { class: "actions" }, h("button", { class: "btn-primary", onclick: function () {
+        var d = dest.value(); if (!d.list) return;
+        var picked = boxes.filter(function (b) { return b.cb.checked; });
+        picked.forEach(function (b, i) { insertAtVisible(d.list, b.card, d.pos + i); page.cardIds.push(b.card.id); });
+        notesDest = { boardId: d.board.id, listId: d.list.id };
+        closePopover(); commit();
+        toast(picked.length + (picked.length === 1 ? " card" : " cards") + " added to " + d.board.title + " › " + d.list.title + ". They are linked to this page.");
+      } }, "Create cards"))), { wide: true });
+  }
+
+  // ---------- Cairn Ranger: small per-board rules, checked after every change and once an hour
+  // board.rules = { doneDue: bool, tasksDoneList: listId, archiveDays: n }. card.doneAt marks when it reached a done list.
+  function runRules() {
+    var now = Date.now(), archived = 0, changed = false;
+    state.boards.forEach(function (b) {
+      var r = b.rules; if (!r || b.archived || b.template) return;
+      var target = r.tasksDoneList ? findList(b, r.tasksDoneList) : null;
+      if (target && target.archived) target = null;
+      b.lists.forEach(function (l) {
+        if (l.archived) return;
+        var inDone = isDoneList(l);
+        l.cards.slice().forEach(function (c) {
+          if (c.archived) return;
+          if (inDone && !c.doneAt) { c.doneAt = now; changed = true; if (r.doneDue && c.due && !c.dueComplete) c.dueComplete = true; }
+          else if (!inDone && c.doneAt) { delete c.doneAt; changed = true; }
+          if (r.archiveDays && c.doneAt && now - c.doneAt >= r.archiveDays * 86400000) { c.archived = true; archived++; changed = true; return; }
+          if (!target || l === target) return;
+          var items = [].concat.apply([], c.checklists.map(function (cl) { return cl.items; }));
+          var all = items.length && items.every(function (i) { return i.done; });
+          if (all && !c.ruleMoved) { l.cards.splice(l.cards.indexOf(c), 1); target.cards.unshift(c); c.ruleMoved = true; changed = true; }
+          else if (!all && c.ruleMoved) { delete c.ruleMoved; changed = true; }
+        });
+      });
+    });
+    if (archived) setTimeout(function () { toast(RANGER_NAME + " archived " + archived + (archived === 1 ? " done card." : " done cards.")); }, 0);
+    return changed;
+  }
+  function rulesPopover(anchor, board) {
+    var r = board.rules || {}, lists = board.lists.filter(function (l) { return !l.archived; });
+    var doneDue = h("input", { type: "checkbox", checked: r.doneDue });
+    var moveOn = h("input", { type: "checkbox", checked: !!r.tasksDoneList });
+    var moveTo = h("select", null, lists.map(function (l) { return h("option", { value: l.id, selected: l.id === r.tasksDoneList || (!r.tasksDoneList && isDoneList(l)) }, l.title); }));
+    var archOn = h("input", { type: "checkbox", checked: !!r.archiveDays });
+    var days = h("input", { type: "number", class: "text-input rule-days", min: 1, max: 365, value: r.archiveDays || 7 });
+    function save() {
+      var n = Math.max(1, Math.min(365, parseInt(days.value, 10) || 7));
+      var nr = { doneDue: doneDue.checked, tasksDoneList: moveOn.checked ? moveTo.value : "", archiveDays: archOn.checked ? n : 0 };
+      if (nr.doneDue || nr.tasksDoneList || nr.archiveDays) board.rules = nr;
+      else { delete board.rules; board.lists.forEach(function (l) { l.cards.forEach(function (c) { delete c.doneAt; delete c.ruleMoved; }); }); }
+      commit();
+    }
+    [doneDue, moveOn, moveTo, archOn, days].forEach(function (el) { el.addEventListener("change", save); });
+    var doneLists = lists.filter(isDoneList).map(function (l) { return l.title; });
+    openPopover(anchor, RANGER_NAME + ": board rules", h("div", { class: "rules" },
+      h("label", { class: "rule" }, moveOn, h("span", null, "When every task on a card is ticked, move it to ", moveTo)),
+      h("label", { class: "rule" }, doneDue, h("span", null, "When a card reaches a done list, mark its due date complete")),
+      h("label", { class: "rule" }, archOn, h("span", null, "Archive cards that have been in a done list for ", days, " days")),
+      h("p", { class: "muted small" }, doneLists.length ? "Done lists here: " + doneLists.join(", ") + "." :
+        "A done list is one with Done, Complete, Closed or Finished in its name. This board has none yet."),
+      h("p", { class: "muted small" }, "Rules run whenever something changes, and once an hour while " + APP_NAME + " is open. Archived cards can be restored from Archive.")), { wide: true });
+  }
+
+  // ---------- small tools that live in their own file and load the first time they are used
+  var tools = {}, toolFiles = { trailhead: "trailhead.js" };
+  function loadTool(name, done) {
+    if (tools[name]) { done(tools[name]); return; }
+    var sc = document.createElement("script");
+    sc.src = toolFiles[name];
+    sc.onload = function () { if (tools[name]) done(tools[name]); };
+    sc.onerror = function () { setStatus("Could not load " + toolFiles[name] + ". Is the " + APP_NAME + " window still running?", true); };
+    document.body.appendChild(sc);
+  }
+
   // ---------- My Work, Calendar, Timeline and Backup pages
   // Their code lives in separate files (planner.js, backup.js) that the browser only loads
   // the first time one of these pages is opened, so the boards and docs stay as light as before.
-  var EXTRA_TITLES = { mywork: "My Work | " + CAMP_NAME, calendar: "Calendar | " + TRAIL_NAME, timeline: "Timeline | " + TRAIL_NAME, backup: "Backup and restore | " + CACHE_NAME };
-  var EXTRA_FILES = { mywork: ["planner.js"], calendar: ["ics.js", "planner.js"], timeline: ["ics.js", "planner.js"], backup: ["backup.js"] };
+  var EXTRA_TITLES = { mywork: "My Work | " + CAMP_NAME, calendar: "Calendar | " + TRAIL_NAME, timeline: "Timeline | " + TRAIL_NAME, backup: "Backup and restore | " + CACHE_NAME, tables: "Tables | " + PACK_NAME };
+  var EXTRA_FILES = { mywork: ["planner.js"], calendar: ["ics.js", "planner.js"], timeline: ["ics.js", "planner.js"], backup: ["backup.js"], tables: ["pack.js"] };
   var extraViews = {};      // filled in by the extra files: extraViews[view](api) returns the page element
   var extraLoading = {}, extraLoaded = {};
   function isExtraRoute() { return !!EXTRA_TITLES[route.view]; }
@@ -3030,13 +3204,15 @@
   // What the extra files may use. They never keep their own copy of the data.
   var api = {
     registerView: function (name, fn) { extraViews[name] = fn; },
+    registerTool: function (name, fn) { tools[name] = fn; },
     get state() { return state; },
     get route() { return route; },
     get useLocal() { return useLocal; },
-    PREVIEW: PREVIEW, APP_NAME: APP_NAME, STACK_NAME: STACK_NAME, LOG_NAME: LOG_NAME, CAMP_NAME: CAMP_NAME, TRAIL_NAME: TRAIL_NAME, CACHE_NAME: CACHE_NAME, MONTHS: MONTHS, ICONS: ICONS,
+    PREVIEW: PREVIEW, APP_NAME: APP_NAME, STACK_NAME: STACK_NAME, LOG_NAME: LOG_NAME, CAMP_NAME: CAMP_NAME, TRAIL_NAME: TRAIL_NAME, CACHE_NAME: CACHE_NAME, PACK_NAME: PACK_NAME, TRAILHEAD_NAME: TRAILHEAD_NAME, MONTHS: MONTHS, ICONS: ICONS,
     h: h, $: $, $all: $all, icon: icon, uid: uid, pad: pad, ymd: ymd, go: go, render: render, commit: commit,
     scheduleSave: scheduleSave, setStatus: setStatus, toast: toast, openPopover: openPopover, closePopover: closePopover,
-    findCard: findCard, findBoard: findBoard, allCards: allCards, isCardDone: isCardDone, isDoneList: isDoneList,
+    findCard: findCard, findBoard: findBoard, findList: findList, safeName: safeName,
+    allCards: function () { return allCards().filter(function (x) { return !x.board.template; }); }, isCardDone: isCardDone, isDoneList: isDoneList,
     labelHex: labelHex, isDarkLabel: isDarkLabel, colorName: colorName, parseDue: parseDue, fmtDue: fmtDue,
     dueState: dueState, taskDueState: taskDueState, bgCss: bgCss, newCard: newCard, openCard: openCard,
     extraHash: extraHash, normalize: normalize, mergeData: mergeData, downloadBlob: downloadBlob, timeAgo: timeAgo,
@@ -3072,6 +3248,7 @@
   $("#nav-docs").addEventListener("click", function () { go("#/docs"); });
   $("#nav-mywork").addEventListener("click", function () { go("#/mywork"); });
   $("#nav-calendar").addEventListener("click", function () { go(route.view === "timeline" ? "#/timeline" : "#/calendar"); });
+  $("#nav-pack").addEventListener("click", function () { go("#/tables"); });
   $("#backup-btn").addEventListener("click", function () { go("#/backup"); });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "e" && e.key !== "E" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -3082,6 +3259,8 @@
 
   function start(data) {
     state = normalize(data);
+    if (runRules()) scheduleSave();
+    setInterval(function () { if (runRules()) { scheduleSave(); render(); } }, 3600000);
     parseHash();
     render();
   }

@@ -39,7 +39,7 @@
     function boardColor(b) {
       var m = /#[0-9a-f]{6}/i.exec(b.bg || ""); return m ? m[0] : "#0e7c74";
     }
-    function openBoards() { return A.state.boards.filter(function (b) { return !b.archived; }); }
+    function openBoards() { return A.state.boards.filter(function (b) { return !b.archived && !b.template; }); }
     // Every open card and task, with what the pages need to know about it.
     function collect(opts) {
       var out = [], now = Date.now();

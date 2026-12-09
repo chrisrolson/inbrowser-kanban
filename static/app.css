@@ -970,3 +970,16 @@ input.space-name-input { font-size: 26px; font-weight: 700; padding: 2px 8px; bo
 .pl-cals-help summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .pl-cals-help ol { margin: 6px 0 0; padding-left: 18px; line-height: 1.5; }
 .pl-head-right .btn .ico svg { width: 15px; height: 15px; }
+
+/* ---------- templates, action items to cards, Cairn Ranger rules */
+.popover.wide { width: 380px; }
+.board-tile .tile-tag { position: absolute; left: 10px; bottom: 8px; font-size: 11px; font-weight: 600; background: rgba(0,0,0,.28); padding: 1px 7px; border-radius: 10px; text-shadow: none; }
+.tpl-badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 2px 8px; border-radius: 10px; background: var(--accent); color: #fff; margin-right: 6px; vertical-align: middle; }
+.notes-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; margin-bottom: 4px; }
+.notes-item { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 4px; cursor: pointer; }
+.notes-item:hover { background: var(--hover); }
+.notes-item span:first-of-type { flex: 1; }
+.notes-meta { font-size: 11px; color: var(--text-faint); background: var(--surface-sunken); padding: 1px 6px; border-radius: 8px; }
+.rules .rule { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); line-height: 1.9; cursor: pointer; }
+.rules .rule select { max-width: 150px; width: auto; display: inline-block; padding: 2px 6px; }
+.rules .rule-days { width: 60px; display: inline-block; padding: 2px 6px; margin: 0; }
