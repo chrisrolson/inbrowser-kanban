@@ -193,11 +193,19 @@
     }
 
     // ============================================================ Calendar (month)
-    function monthOf() {
-      var m = /^(\d{4})-(\d{2})/.exec(A.route.date || "");
-      var t = today();
-      return m ? new Date(+m[1], +m[2] - 1, 1) : new Date(t.getFullYear(), t.getMonth(), 1);
+    // Calendar addresses: #/calendar/2026-12 (month), #/calendar/week/2026-12-09, #/calendar/day/2026-12-09.
+    // A bare #/calendar opens the view used last, at today.
+    function calRoute() {
+      var m = /^(?:(day|week)\/)?(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(A.route.date || "");
+      if (!m) return { mode: calPrefs.view || "month", date: today() };
+      return { mode: m[1] || "month", date: new Date(+m[2], +m[3] - 1, m[4] ? +m[4] : 1) };
     }
+    function calHash(mode, d) {
+      if (mode === "timeline") return "#/timeline/" + ymd(addDays(d, -d.getDay() - 7));
+      return "#/calendar/" + (mode === "month" ? ymd(d).slice(0, 7) : mode + "/" + ymd(d));
+    }
+    function sameMonth(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth(); }
+    var jumpToNow = false;   // set by Today, so the page scrolls to the current time once drawn
     function boardFilterButton() {
       var hidden = calPrefs.hidden.filter(function (id) { return A.findBoard(id); });
       var boards = openBoards();
@@ -229,20 +237,88 @@
         A.openPopover(anchor, "Show on calendar", body());
       } }, icon("filter"), shownCount === boards.length ? "All boards" : shownCount + " of " + boards.length + " boards");
     }
-    function calToolbar(view, label, prev, next, todayHash) {
-      return h("div", null, h("div", { class: "pl-eyebrow" }, A.TRAIL_NAME + " \u00b7 " + (view === "calendar" ? "Calendar" : "Timeline")), h("div", { class: "pl-toolbar" },
+    // mode is day, week, month or timeline; anchor is the date the other views open at.
+    function calToolbar(mode, label, anchor, prev, next) {
+      var name = { day: "Day", week: "Week", month: "Month", timeline: "Timeline" }[mode];
+      function goToday() { jumpToNow = true; A.go(mode === "timeline" ? "#/timeline" : calHash(mode, today())); }
+      return h("div", null, h("div", { class: "pl-eyebrow" }, A.TRAIL_NAME + " \u00b7 " + name), h("div", { class: "pl-toolbar" },
         h("div", { class: "pl-nav" },
-          h("button", { class: "btn icon-only", title: "Previous", onclick: function () { A.go(prev); } }, icon("back")),
-          h("button", { class: "btn", onclick: function () { A.go(todayHash); } }, "Today"),
-          h("button", { class: "btn icon-only pl-next", title: "Next", onclick: function () { A.go(next); } }, icon("back")),
-          h("h1", null, label)),
+          h("button", { class: "btn icon-only", title: "Previous (\u2190)", "data-cal-key": "arrowleft", onclick: function () { A.go(prev); } }, icon("back")),
+          h("button", { class: "btn", title: "Jump to today (T)", "data-cal-key": "t", onclick: goToday }, "Today"),
+          h("button", { class: "btn icon-only pl-next", title: "Next (\u2192)", "data-cal-key": "arrowright", onclick: function () { A.go(next); } }, icon("back")),
+          h("button", { class: "pl-jump", title: mode === "month" ? "Pick a month" : "Pick a date", onclick: function (e) { jumpPopover(e.currentTarget, mode, anchor); } },
+            h("h1", null, label), icon("back", "pl-jump-caret"))),
         h("div", { class: "pl-head-right" },
           calendarsButton(),
           boardFilterButton(),
-          segmented([["calendar", "Month"], ["timeline", "Timeline"]], view, function (v) { if (v !== view) A.go("#/" + v); }))));
+          h("div", { class: "pl-seg", role: "group" }, [["day", "Day", "d"], ["week", "Week", "w"], ["month", "Month", "m"], ["timeline", "Timeline", "l"]].map(function (o) {
+            return h("button", { class: o[0] === mode ? "on" : "", title: o[1] + " (" + o[2].toUpperCase() + ")", "data-cal-key": o[2],
+              onclick: function () { if (o[0] !== mode) A.go(calHash(o[0], anchor)); } }, o[1]);
+          })))));
     }
 
-    function chip(it) {
+    // The date jumper: a month picker in Month view, a small calendar everywhere else
+    // (click its title to pick another month or year).
+    function jumpPopover(anchor, mode, cur) {
+      var t0 = today(), level = mode === "month" ? "months" : "days";
+      var shown = new Date(cur.getFullYear(), cur.getMonth(), 1);
+      var holder = h("div", { class: "pl-mini" });
+      function pick(d) {
+        A.closePopover();
+        if (mode === "timeline") A.go(calHash("timeline", d));
+        else A.go(calHash(mode, d));
+      }
+      function navBtn(cls, title, fn) {
+        return h("button", { class: "icon-btn" + cls, title: title, onclick: function (e) { e.stopPropagation(); fn(); draw(); } }, icon("back"));
+      }
+      function draw() {
+        holder.innerHTML = "";
+        if (level === "months") {
+          var y = shown.getFullYear();
+          holder.appendChild(h("div", { class: "pl-mini-head" },
+            navBtn("", "Previous year", function () { shown = new Date(y - 1, shown.getMonth(), 1); }),
+            h("span", { class: "pl-mini-title" }, String(y)),
+            navBtn(" pl-next", "Next year", function () { shown = new Date(y + 1, shown.getMonth(), 1); })));
+          holder.appendChild(h("div", { class: "pl-mini-months" }, MONTHS.map(function (mn, i) {
+            var d = new Date(y, i, 1);
+            return h("button", { class: (sameMonth(d, cur) ? "on" : "") + (sameMonth(d, t0) ? " today" : ""), onclick: function () {
+              if (mode === "month") pick(d); else { shown = d; level = "days"; draw(); }
+            } }, mn);
+          })));
+        } else {
+          var first = addDays(shown, -shown.getDay()), curWeek = ymd(addDays(cur, -cur.getDay()));
+          holder.appendChild(h("div", { class: "pl-mini-head" },
+            navBtn("", "Previous month", function () { shown = new Date(shown.getFullYear(), shown.getMonth() - 1, 1); }),
+            h("button", { class: "pl-mini-title link", title: "Pick a month or year", onclick: function () { level = "months"; draw(); } }, FULL_MONTHS[shown.getMonth()] + " " + shown.getFullYear()),
+            navBtn(" pl-next", "Next month", function () { shown = new Date(shown.getFullYear(), shown.getMonth() + 1, 1); })));
+          var grid = h("div", { class: "pl-mini-days" + (mode === "week" ? " weeks" : "") }, DAYS.map(function (d) { return h("span", { class: "pl-mini-dow" }, d.charAt(0)); }));
+          for (var w = 0; w < 6; w++) {
+            var sunday = addDays(first, w * 7);
+            var row = h("div", { class: "pl-mini-week" + (mode === "week" && ymd(sunday) === curWeek ? " on" : "") });
+            for (var i = 0; i < 7; i++) (function (d) {
+              row.appendChild(h("button", { class: (d.getMonth() !== shown.getMonth() ? "other" : "") + (ymd(d) === ymd(t0) ? " today" : "") + (mode !== "week" && ymd(d) === ymd(cur) ? " on" : ""),
+                title: shortDate(d), onclick: function () { pick(d); } }, String(d.getDate())));
+            })(addDays(sunday, i));
+            grid.appendChild(row);
+          }
+          holder.appendChild(grid);
+        }
+        holder.appendChild(h("div", { class: "pl-mini-foot" }, h("button", { class: "btn subtle", onclick: function () { A.closePopover(); jumpToNow = true; A.go(mode === "timeline" ? "#/timeline" : calHash(mode, t0)); } }, "Today")));
+      }
+      draw();
+      A.openPopover(anchor, mode === "month" ? "Go to month" : mode === "week" ? "Go to week" : "Go to date", holder);
+    }
+
+    // Keyboard: T today, arrows previous/next, D W M L switch views (not while typing or with a card open).
+    document.addEventListener("keydown", function (e) {
+      if ((A.route.view !== "calendar" && A.route.view !== "timeline") || A.route.cardId || e.ctrlKey || e.metaKey || e.altKey) return;
+      var tag = (e.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable || A.$(".popover") || A.$(".modal-backdrop, .modal")) return;
+      var btn = A.$('[data-cal-key="' + e.key.toLowerCase() + '"]');
+      if (btn) { e.preventDefault(); btn.click(); }
+    });
+
+    function chip(it, where) {
       var b = it.board, el = h("div", {
         class: "pl-chip" + (it.kind === "task" ? " task" : "") + (it.done ? " done" : "") + (it.overdue ? " overdue" : ""),
         draggable: "true", tabindex: "0",
@@ -253,7 +329,8 @@
       },
         it.kind === "task" ? icon("check", "pl-task-ico") : (it.card.cover ? h("span", { class: "pl-chip-cover", style: { background: it.card.cover } }) : null),
         it.kind === "card" && fmtClock(it.card.due) !== "5 PM" ? h("span", { class: "pl-chip-time" }, fmtClock(it.card.due)) : null,
-        h("span", { class: "pl-chip-text" }, itemTitle(it)));
+        h("span", { class: "pl-chip-text" }, itemTitle(it)),
+        where ? h("span", { class: "pl-chip-where" }, it.board.title + " › " + it.list.title) : null);
       el.addEventListener("dragstart", function (e) {
         dragItem = it; el.classList.add("dragging");
         try { e.dataTransfer.setData("text/plain", itemTitle(it)); e.dataTransfer.effectAllowed = "move"; } catch (x) {}
@@ -262,13 +339,18 @@
       return el;
     }
     var dragItem = null;
-    function moveItemTo(it, dateStr) {
-      if (it.date === dateStr) return;
+    // time ("HH:MM") is given when a card is dropped on the hour grid of Day or Week view.
+    function moveItemTo(it, dateStr, time) {
+      if (it.kind === "task") time = "";
+      if (it.date === dateStr && (!time || it.card.due.slice(11, 16) === time)) return;
       var before = it.kind === "task" ? { due: it.task.due } : { due: it.card.due, start: it.card.start };
       if (it.kind === "task") it.task.due = dateStr;
-      else shiftCardDates(it.card, dayDiff(parseYmd(it.date), parseYmd(dateStr)));
+      else {
+        shiftCardDates(it.card, dayDiff(parseYmd(it.date), parseYmd(dateStr)));
+        if (time) it.card.due = dateStr + "T" + time;
+      }
       A.commit();
-      A.toast("Moved to " + shortDate(parseYmd(dateStr)) + ".", function () {
+      A.toast("Moved to " + shortDate(parseYmd(dateStr)) + (time ? ", " + fmtClock("T" + time) : "") + ".", function () {
         if (it.kind === "task") it.task.due = before.due; else { it.card.due = before.due; it.card.start = before.start; }
         A.commit();
       });
@@ -317,7 +399,7 @@
       var sameDay = ymd(o.start) === ymd(o.end) || o.end - o.start <= 0;
       return shortDate(o.start) + ", " + fmtTime(o.start) + (o.end > o.start ? " – " + (sameDay ? "" : shortDate(o.end) + ", ") + fmtTime(o.end) : "");
     }
-    function anyChip(x, ds) { return x.kind === "event" ? eventChip(x.occ, ds) : chip(x); }
+    function anyChip(x, ds, where) { return x.kind === "event" ? eventChip(x.occ, ds) : chip(x, where); }
     function eventChip(o, ds) {
       var ev = o.ev, firstDay = ymd(o.start) === ds;
       var el = h("div", { class: "pl-chip event" + (ev.b ? " " + ev.b : "") + (o.allDay ? " allday" : ""), tabindex: "0",
@@ -475,7 +557,12 @@
     }
 
     function calendar() {
-      var month = monthOf(), t0 = today(), todayStr = ymd(t0);
+      var cr = calRoute();
+      if (cr.mode !== calPrefs.view) { calPrefs.view = cr.mode; savePrefs("cairn-calendar", calPrefs); }
+      return cr.mode === "month" ? monthView(cr.date) : timeGrid(cr.mode, cr.date);
+    }
+    function monthView(anchor) {
+      var month = new Date(anchor.getFullYear(), anchor.getMonth(), 1), t0 = today(), todayStr = ymd(t0);
       var first = addDays(month, -month.getDay());
       var last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
       var weeks = Math.ceil((dayDiff(first, last) + 1) / 7);
@@ -485,8 +572,8 @@
       Object.keys(byDay).forEach(function (k) { byDay[k].sort(function (a, b) {
         if (a.kind !== b.kind) return a.kind === "card" ? -1 : 1; return sortItems(a, b); }); });
       var mKey = function (d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
-      var prev = "#/calendar/" + mKey(new Date(month.getFullYear(), month.getMonth() - 1, 1));
-      var next = "#/calendar/" + mKey(new Date(month.getFullYear(), month.getMonth() + 1, 1));
+      var prev = calHash("month", new Date(month.getFullYear(), month.getMonth() - 1, 1));
+      var next = calHash("month", new Date(month.getFullYear(), month.getMonth() + 1, 1));
       var MAX = 4;
       // Outlook events: after the cards and tasks of each day, all-day events first, then by time.
       var gridEnd = addDays(first, weeks * 7);
@@ -501,7 +588,7 @@
           var ds = ymd(d), list = byDay[ds] || [];
           var cell = h("div", { class: "pl-day" + (d.getMonth() !== month.getMonth() ? " other" : "") + (ds === todayStr ? " today" : "") + (d.getDay() === 0 || d.getDay() === 6 ? " weekend" : ""), "data-date": ds },
             h("div", { class: "pl-day-head" },
-              h("span", { class: "pl-day-n" }, d.getDate() === 1 ? MONTHS[d.getMonth()] + " 1" : String(d.getDate())),
+              h("button", { class: "pl-day-n", title: "Open " + shortDate(d) + " in Day view", onclick: function (e) { e.stopPropagation(); A.go(calHash("day", d)); } }, d.getDate() === 1 ? MONTHS[d.getMonth()] + " 1" : String(d.getDate())),
               h("button", { class: "pl-day-add", title: "Add a card due " + shortDate(d), onclick: function (e) { e.stopPropagation(); quickAdd(e.currentTarget, ds); } }, icon("plus"))),
             list.slice(0, list.length > MAX ? MAX - 1 : MAX).map(function (x) { return anyChip(x, ds); }),
             list.length > MAX ? h("button", { class: "pl-more-chip", onclick: function (e) {
@@ -516,11 +603,147 @@
       }
       var inMonth = items.filter(function (it) { return it.date.slice(0, 7) === mKey(month); });
       var overdue = inMonth.filter(function (it) { return it.overdue; }).length;
-      return h("div", { class: "extra-scroll" }, dropZone(h("div", { class: "pl-page wide calendar" },
-        calToolbar("calendar", FULL_MONTHS[month.getMonth()] + " " + month.getFullYear(), prev, next, "#/calendar"),
+      var page = h("div", { class: "extra-scroll" }, dropZone(h("div", { class: "pl-page wide calendar" },
+        calToolbar("month", FULL_MONTHS[month.getMonth()] + " " + month.getFullYear(), sameMonth(month, t0) ? t0 : month, prev, next),
         h("p", { class: "pl-sub" }, inMonth.length ? inMonth.length + " due this month" + (overdue ? ", " + overdue + " overdue" : "") + ". Drag a card to another day to change its date, or double-click a day to add one." :
           "Nothing is due this month. Double-click a day to add a card with that due date."),
         grid)));
+      if (jumpToNow) { jumpToNow = false; requestAnimationFrame(function () { var el = A.$(".pl-day.today"); if (el) el.scrollIntoView({ block: "nearest" }); }); }
+      return page;
+    }
+
+    // ============================================================ Calendar: Day and Week (hour grid)
+    var HOUR_H = 44, wkScroll = { key: "", top: 0 };
+    // Cards due at 5 PM (the default) count as "any time that day" and sit in the strip at the top,
+    // like tasks and all-day events. Cards with another time are placed on the hour grid.
+    function hasTime(it) { return it.kind === "card" && /T\d{2}:\d{2}/.test(it.card.due) && it.card.due.slice(11, 16) !== "17:00"; }
+    function mins(d) { return d.getHours() * 60 + d.getMinutes(); }
+    function hhmm(m) { return pad(Math.floor(m / 60)) + ":" + pad(m % 60); }
+    // Side-by-side columns for things that overlap in time.
+    function layoutBlocks(list) {
+      list.sort(function (a, b) { return a.s - b.s || b.e - a.e; });
+      var group = null, groupEnd = -1, groups = [];
+      list.forEach(function (x) {
+        if (!group || x.s >= groupEnd) { group = []; groups.push(group); groupEnd = x.e; } else groupEnd = Math.max(groupEnd, x.e);
+        group.push(x);
+      });
+      groups.forEach(function (g) {
+        var cols = [];
+        g.forEach(function (x) { var c = 0; while (c < cols.length && cols[c] > x.s) c++; cols[c] = x.e; x.col = c; });
+        g.forEach(function (x) { x.cols = cols.length; });
+      });
+    }
+    function slotFrom(col, e) {   // the half hour under the mouse
+      var y = e.clientY - col.getBoundingClientRect().top;
+      return Math.max(0, Math.min(47, Math.floor(y / (HOUR_H / 2)))) * 30;
+    }
+    function timeGrid(mode, anchor) {
+      var n = mode === "day" ? 1 : 7, first = mode === "day" ? anchor : addDays(anchor, -anchor.getDay());
+      var days = [], t0 = today(), todayStr = ymd(t0), nowMin = mins(new Date());
+      for (var i = 0; i < n; i++) days.push(addDays(first, i));
+      var fromStr = ymd(first), toStr = ymd(days[n - 1]), last = days[n - 1];
+      var items = collect({ hidden: calPrefs.hidden }).filter(function (it) { return it.date && it.date >= fromStr && it.date <= toStr && (calPrefs.tasks || it.kind === "card"); });
+      var top = {}, timed = {};
+      function add(map, ds, x) { (map[ds] = map[ds] || []).push(x); }
+      items.sort(sortItems).forEach(function (it) {
+        if (hasTime(it)) { var m = +it.card.due.slice(11, 13) * 60 + +it.card.due.slice(14, 16); add(timed, it.date, { it: it, s: m, e: m + 30 }); }
+        else add(top, it.date, it);
+      });
+      Object.keys(top).forEach(function (k) { top[k].sort(function (a, b) { return a.kind === b.kind ? 0 : a.kind === "card" ? -1 : 1; }); });
+      var allDayEv = {};
+      eventsBetween(first, addDays(first, n)).forEach(function (o) {
+        var evDays = eventDays(o);
+        if (o.allDay || evDays.length > 1) evDays.forEach(function (ds) { if (ds >= fromStr && ds <= toStr) add(allDayEv, ds, { kind: "event", occ: o }); });
+        else { var s = mins(o.start), e = Math.max(s + 15, ymd(o.end) === ymd(o.start) ? mins(o.end) : 1440); add(timed, evDays[0], { occ: o, s: s, e: e }); }
+      });
+
+      var cols = "56px repeat(" + n + ", minmax(0, 1fr))", MAXTOP = mode === "day" ? 99 : 4;
+      var head = h("div", { class: "pl-wk-row pl-wk-heads", style: { gridTemplateColumns: cols } }, h("div", { class: "pl-wk-gutter" }));
+      var strip = h("div", { class: "pl-wk-row pl-wk-strip", style: { gridTemplateColumns: cols } }, h("div", { class: "pl-wk-gutter pl-wk-allday" }, "All day"));
+      var hours = h("div", { class: "pl-wk-hours" });
+      for (var hr = 0; hr < 24; hr++) hours.appendChild(h("div", { class: "pl-wk-hour", style: { top: hr * HOUR_H + "px" } }, hr ? fmtClock("T" + pad(hr) + ":00") : ""));
+      var body = h("div", { class: "pl-wk-body", style: { gridTemplateColumns: cols, height: 24 * HOUR_H + "px" } }, hours);
+      var firstTimed = 24 * 60;
+      days.forEach(function (d) {
+        var ds = ymd(d), wk = d.getDay() === 0 || d.getDay() === 6, cls = (ds === todayStr ? " today" : "") + (wk ? " weekend" : "");
+        head.appendChild(h("button", { class: "pl-wk-head" + cls, title: mode === "day" ? "" : "Open " + shortDate(d) + " in Day view", onclick: function () { if (mode !== "day") A.go(calHash("day", d)); } },
+          h("span", { class: "pl-wk-dow" }, DAYS[d.getDay()]), h("span", { class: "pl-wk-n" }, String(d.getDate()))));
+        // the strip: all-day events, then cards and tasks
+        var list = (allDayEv[ds] || []).concat(top[ds] || []);
+        var cell = h("div", { class: "pl-wk-cell" + cls },
+          list.slice(0, list.length > MAXTOP ? MAXTOP - 1 : MAXTOP).map(function (x) { return anyChip(x, ds, mode === "day"); }),
+          list.length > MAXTOP ? h("button", { class: "pl-more-chip", onclick: function (e) {
+            A.openPopover(e.currentTarget, shortDate(d), h("div", { class: "pl-pop-list" }, list.map(function (x) { return anyChip(x, ds); })));
+          } }, "+" + (list.length - MAXTOP + 1) + " more") : null);
+        cell.addEventListener("dblclick", function (e) { if (e.target === cell) quickAdd(cell, ds); });
+        cell.addEventListener("dragover", function (e) { if (!dragItem) return; e.preventDefault(); cell.classList.add("drop"); });
+        cell.addEventListener("dragleave", function (e) { if (!cell.contains(e.relatedTarget)) cell.classList.remove("drop"); });
+        cell.addEventListener("drop", function (e) { e.preventDefault(); cell.classList.remove("drop"); if (dragItem) { var it = dragItem; dragItem = null; A.closePopover(); moveItemTo(it, ds); } });
+        strip.appendChild(cell);
+        // the hour column
+        var col = h("div", { class: "pl-wk-col" + cls });
+        var blocks = timed[ds] || [];
+        layoutBlocks(blocks);
+        blocks.forEach(function (b) {
+          firstTimed = Math.min(firstTimed, b.s);
+          var el = b.occ ? eventChip(b.occ, ds) : chip(b.it, mode === "day");
+          el.classList.add("pl-blk");
+          if (b.occ) el.style.background = "color-mix(in srgb, " + b.occ.cal.color + " 18%, var(--surface))";
+          var hgt = Math.max(20, (b.e - b.s) / 60 * HOUR_H - 2);
+          if (hgt < 34) el.classList.add("short");
+          el.style.top = (b.s / 60 * HOUR_H + 1) + "px";
+          el.style.height = hgt + "px";
+          el.style.left = "calc(" + (b.col / b.cols * 100) + "% + 2px)";
+          el.style.width = "calc(" + (100 / b.cols) + "% - 5px)";
+          col.appendChild(el);
+        });
+        if (ds === todayStr) col.appendChild(h("div", { class: "pl-now", style: { top: nowMin / 60 * HOUR_H + "px" } }));
+        var ghost = null;
+        col.addEventListener("dblclick", function (e) {
+          if (e.target !== col) return;
+          var m = slotFrom(col, e);
+          if (ghost) ghost.remove();
+          ghost = h("div", { class: "pl-wk-ghost", style: { top: m / 60 * HOUR_H + "px" } }, fmtClock("T" + hhmm(m)));
+          col.appendChild(ghost);
+          quickAdd(ghost, ds, "", hhmm(m));
+          var g = ghost;   // take the marker away when the add-card box closes without adding
+          document.addEventListener("pointerdown", function off(ev) {
+            var pop = A.$(".popover"); if (pop && pop.contains(ev.target)) return;
+            document.removeEventListener("pointerdown", off, true); g.remove(); if (ghost === g) ghost = null;
+          }, true);
+        });
+        col.addEventListener("dragover", function (e) {
+          if (!dragItem) return; e.preventDefault();
+          var m = slotFrom(col, e);
+          if (!ghost) { ghost = h("div", { class: "pl-wk-ghost drop" }); col.appendChild(ghost); }
+          ghost.style.top = m / 60 * HOUR_H + "px"; ghost.textContent = dragItem.kind === "task" ? "Tasks keep no time" : fmtClock("T" + hhmm(m));
+        });
+        col.addEventListener("dragleave", function (e) { if (!col.contains(e.relatedTarget) && ghost) { ghost.remove(); ghost = null; } });
+        col.addEventListener("drop", function (e) {
+          e.preventDefault(); if (ghost) { ghost.remove(); ghost = null; }
+          if (dragItem) { var it = dragItem; dragItem = null; A.closePopover(); moveItemTo(it, ds, hhmm(slotFrom(col, e))); }
+        });
+        body.appendChild(col);
+      });
+
+      var scroller = h("div", { class: "pl-wk-scroll" }, body);
+      var key = mode + fromStr, showsToday = todayStr >= fromStr && todayStr <= toStr;
+      var startTop = ((showsToday ? Math.max(0, nowMin - 90) : Math.min(firstTimed - 30, 7 * 60)) / 60) * HOUR_H;
+      var scrollTo = wkScroll.key === key && !jumpToNow ? wkScroll.top : Math.max(0, startTop);
+      jumpToNow = false;
+      scroller.addEventListener("scroll", function () { wkScroll.key = key; wkScroll.top = scroller.scrollTop; });
+      requestAnimationFrame(function () { scroller.scrollTop = scrollTo; });
+
+      var label = mode === "day" ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][anchor.getDay()] + ", " + FULL_MONTHS[anchor.getMonth()] + " " + anchor.getDate() + ", " + anchor.getFullYear() :
+        MONTHS[first.getMonth()] + " " + first.getDate() + " – " + (sameMonth(first, last) ? "" : MONTHS[last.getMonth()] + " ") + last.getDate() + ", " + last.getFullYear();
+      if (first.getFullYear() !== last.getFullYear()) label = MONTHS[first.getMonth()] + " " + first.getDate() + ", " + first.getFullYear() + " – " + MONTHS[last.getMonth()] + " " + last.getDate() + ", " + last.getFullYear();
+      var step = mode === "day" ? 1 : 7;
+      var due = items.length, overdue = items.filter(function (it) { return it.overdue; }).length;
+      return h("div", { class: "extra-scroll" }, dropZone(h("div", { class: "pl-page wide calendar " + mode },
+        calToolbar(mode, label, showsToday && mode === "week" ? t0 : anchor, calHash(mode, addDays(anchor, -step)), calHash(mode, addDays(anchor, step))),
+        h("p", { class: "pl-sub" }, (due ? due + " due " + (mode === "day" ? "this day" : "this week") + (overdue ? ", " + overdue + " overdue" : "") + ". " : "Nothing due " + (mode === "day" ? "this day" : "this week") + ". ") +
+          "Drag a card onto the grid to set its day and time, or double-click an empty slot to add one."),
+        h("div", { class: "pl-wk" + (mode === "day" ? " one" : "") }, h("div", { class: "pl-wk-top" }, head, strip), scroller))));
     }
 
     function quickAdd(anchor, dateStr, presetTitle, presetTime) {
@@ -639,7 +862,7 @@
         h("div", { class: "pl-allclear" }, h("div", { class: "pl-allclear-big" }, "Nothing scheduled in these weeks"),
           h("p", null, "Cards with a due date show here, grouped by board. Give a card a start date as well to draw a bar from start to due."));
       return h("div", { class: "extra-scroll" }, dropZone(h("div", { class: "pl-page wide timeline" },
-        calToolbar("timeline", label, prev, next, "#/timeline"),
+        calToolbar("timeline", label, t0 >= start && t0 <= end ? t0 : addDays(start, 7), prev, next),
         h("p", { class: "pl-sub" }, "Bars run from a card’s start date to its due date. Drag a bar to move it, or drag either end to change the dates." +
           (shownCalendars().length ? " Outlook events show below the boards" + (calPrefs.tlMeetings ? "." : " (all-day events only; turn on meetings under the filter).") : "")),
         body)));

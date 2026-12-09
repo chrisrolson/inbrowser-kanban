@@ -374,7 +374,7 @@
     else if ((m = /^#\/docs\/search(?:\/(.*))?$/.exec(hs))) { var q = ""; try { q = decodeURIComponent(m[1] || ""); } catch (e) { q = m[1] || ""; } route = { view: "search", q: q }; }
     else if (/^#\/docs/.test(hs)) route = { view: "docs" };
     else if ((m = /^#\/tables(?:\/([^\/]+))?/.exec(hs))) route = { view: "tables", tableId: m[1] || "" };
-    else if ((m = /^#\/(mywork|calendar|timeline|backup)(?:\/(\d{4}-\d{2}(?:-\d{2})?))?(?:\/c\/([^\/]+))?/.exec(hs))) route = { view: m[1], date: m[2] || "", cardId: m[3] && findCard(m[3]) ? m[3] : null };
+    else if ((m = /^#\/(mywork|calendar|timeline|backup)(?:\/((?:day\/|week\/)?\d{4}-\d{2}(?:-\d{2})?))?(?:\/c\/([^\/]+))?/.exec(hs))) route = { view: m[1], date: m[2] || "", cardId: m[3] && findCard(m[3]) ? m[3] : null };
     else if ((m = /^#\/b\/([^\/]+)(?:\/c\/([^\/]+))?/.exec(hs)) && findBoard(m[1])) { route = { view: "board", boardId: m[1], cardId: m[2] || null }; }
     else route = { view: "home", boardId: null, cardId: null };
     if (!(route.view === "page" && route.mode === "edit")) editSession = null;
