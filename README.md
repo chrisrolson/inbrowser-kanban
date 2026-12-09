@@ -36,7 +36,7 @@ Each part of the suite follows the trail theme:
 - **Log:** the trail log, where you write down what you learned so the next person doesn't have to
   figure it out again.
 - **Camp:** where you are right now. Your own base camp, showing what needs you today.
-- **Trail:** the route ahead. Every date laid out on a calendar and timeline.
+- **Trail:** the route ahead. Every date and event laid out by day, week, month or timeline.
 - **Cache:** supplies stored somewhere safe. Your backups, ready when you need them.
 - **Pack:** what you carry. Simple tables for inventories, contacts and lists.
 - **Trailhead:** where every trip starts. A request form co-workers fill in that becomes cards.
@@ -49,7 +49,7 @@ Each part of the suite follows the trail theme:
 | 🗂️ | **[Cairn Stack](#cairn-stack--boards)** | Boards, lists and cards for tracking work | **Stack** in the top bar |
 | 📝 | **[Cairn Log](#cairn-log--notes-and-documentation)** | A Markdown wiki for notes, procedures and meeting minutes | **Log** in the top bar |
 | ✅ | **[Cairn Camp](#cairn-camp--my-work)** | Everything due, overdue or assigned to you, across every board | **Camp** in the top bar |
-| 📅 | **[Cairn Trail](#cairn-trail--calendar-and-timeline)** | Day, week and month calendars and a timeline of every due date, with your Outlook meetings alongside | **Trail** in the top bar |
+| 📅 | **[Cairn Trail](#cairn-trail--calendar-and-timeline)** | Day, week and month calendars and a timeline of every due date, plus your own events (repeating if you like) and Outlook meetings | **Trail** in the top bar |
 | 🎒 | **[Cairn Pack](#cairn-pack--tables)** | Light tables for inventories, contacts and lists, that open in Excel | **Pack** in the top bar |
 | 🪧 | **[Cairn Trailhead](#cairn-trailhead--request-form)** | A request form for co-workers that turns into cards | Board `...` menu |
 | 🧭 | **[Cairn Ranger](#cairn-ranger--board-rules)** | Board rules: move finished cards, tick due dates, archive old done cards | Board `...` menu |
