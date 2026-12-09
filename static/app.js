@@ -241,6 +241,7 @@
       c.tz = c.tz && typeof c.tz === "object" ? c.tz : {}; c.importedAt = c.importedAt || Date.now();
     });
     data.tables = Array.isArray(data.tables) ? data.tables : [];  // Cairn Pack tables (pack.js)
+    data.events = (Array.isArray(data.events) ? data.events : []).filter(function (e) { return e && /^\d{4}-\d{2}-\d{2}$/.test(e.date || ""); });  // Trail events not tied to a card (planner.js)
     data.files = data.files && typeof data.files === "object" && !Array.isArray(data.files) ? data.files : {};
     data.spaces.forEach(function (s) {
       s.id = s.id || uid(); s.name = s.name || "Untitled space"; s.color = s.color || SPACE_COLORS[0];
@@ -374,7 +375,7 @@
     else if ((m = /^#\/docs\/search(?:\/(.*))?$/.exec(hs))) { var q = ""; try { q = decodeURIComponent(m[1] || ""); } catch (e) { q = m[1] || ""; } route = { view: "search", q: q }; }
     else if (/^#\/docs/.test(hs)) route = { view: "docs" };
     else if ((m = /^#\/tables(?:\/([^\/]+))?/.exec(hs))) route = { view: "tables", tableId: m[1] || "" };
-    else if ((m = /^#\/(mywork|calendar|timeline|backup)(?:\/(\d{4}-\d{2}(?:-\d{2})?))?(?:\/c\/([^\/]+))?/.exec(hs))) route = { view: m[1], date: m[2] || "", cardId: m[3] && findCard(m[3]) ? m[3] : null };
+    else if ((m = /^#\/(mywork|calendar|timeline|backup)(?:\/((?:day\/|week\/)?\d{4}-\d{2}(?:-\d{2})?))?(?:\/c\/([^\/]+))?/.exec(hs))) route = { view: m[1], date: m[2] || "", cardId: m[3] && findCard(m[3]) ? m[3] : null };
     else if ((m = /^#\/b\/([^\/]+)(?:\/c\/([^\/]+))?/.exec(hs)) && findBoard(m[1])) { route = { view: "board", boardId: m[1], cardId: m[2] || null }; }
     else route = { view: "home", boardId: null, cardId: null };
     if (!(route.view === "page" && route.mode === "edit")) editSession = null;
@@ -843,6 +844,7 @@
       state.calendars.push(c);
     });
     data.tables.forEach(function (t) { t.id = uid(); state.tables.push(t); });
+    data.events.forEach(function (e) { e.id = uid(); state.events.push(e); });
     closePopover(); commit(); toast(n + " board(s)" + (hadDocs ? " and " + np + " page(s)" : "") + " imported.");
   }
 

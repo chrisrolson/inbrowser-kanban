@@ -36,7 +36,7 @@ Each part of the suite follows the trail theme:
 - **Log:** the trail log, where you write down what you learned so the next person doesn't have to
   figure it out again.
 - **Camp:** where you are right now. Your own base camp, showing what needs you today.
-- **Trail:** the route ahead. Every date laid out on a calendar and timeline.
+- **Trail:** the route ahead. Every date and event laid out by day, week, month or timeline.
 - **Cache:** supplies stored somewhere safe. Your backups, ready when you need them.
 - **Pack:** what you carry. Simple tables for inventories, contacts and lists.
 - **Trailhead:** where every trip starts. A request form co-workers fill in that becomes cards.
@@ -49,7 +49,7 @@ Each part of the suite follows the trail theme:
 | 🗂️ | **[Cairn Stack](#cairn-stack--boards)** | Boards, lists and cards for tracking work | **Stack** in the top bar |
 | 📝 | **[Cairn Log](#cairn-log--notes-and-documentation)** | A Markdown wiki for notes, procedures and meeting minutes | **Log** in the top bar |
 | ✅ | **[Cairn Camp](#cairn-camp--my-work)** | Everything due, overdue or assigned to you, across every board | **Camp** in the top bar |
-| 📅 | **[Cairn Trail](#cairn-trail--calendar-and-timeline)** | A month calendar and a timeline of every due date, with your Outlook meetings alongside | **Trail** in the top bar |
+| 📅 | **[Cairn Trail](#cairn-trail--calendar-and-timeline)** | Day, week and month calendars and a timeline of every due date, plus your own events (repeating if you like) and Outlook meetings | **Trail** in the top bar |
 | 🎒 | **[Cairn Pack](#cairn-pack--tables)** | Light tables for inventories, contacts and lists, that open in Excel | **Pack** in the top bar |
 | 🪧 | **[Cairn Trailhead](#cairn-trailhead--request-form)** | A request form for co-workers that turns into cards | Board `...` menu |
 | 🧭 | **[Cairn Ranger](#cairn-ranger--board-rules)** | Board rules: move finished cards, tick due dates, archive old done cards | Board `...` menu |
@@ -262,6 +262,40 @@ One page with everything that needs you, across all boards: **overdue**, **due t
 
 ## Cairn Trail · calendar and timeline
 
+Switch between **Day**, **Week**, **Month** and **Timeline** at the top right. **Today** jumps
+straight to today in whichever view you are on, and clicking the date title opens a picker: months
+in Month view, a small calendar everywhere else (click its title to change month or year).
+Trail remembers the view you used last.
+
+### Week and Day
+
+An hour grid with an **All day** strip on top. Meetings from Outlook and cards with a set time sit
+at their hour; tasks, all-day events and cards due "any time" (the default 5 PM) sit in the strip.
+A red line marks the current time.
+
+![Cairn Trail week view](docs/screenshots/trail-week.png)
+
+- **Drag** a card onto the grid to set its day and time, or onto the strip to change only the day.
+- **Double-click** an empty slot to add a card due at that time.
+- Click a day's name in Week view (or a date number in Month view) to open it in Day view.
+
+![The date picker](docs/screenshots/trail-jump.png)
+
+### Events (no card needed)
+
+Not everything on a calendar is work to track. Add an **event** for meetings, deadlines you only
+need to see, payroll days or time off: double-click a day or time slot (or click `+`) and pick
+**Event** instead of **Card**.
+
+![Adding an event in Cairn Trail](docs/screenshots/trail-event.png)
+
+- Give it a time, or tick **All day** (with an **Until** date for things that span several days).
+- **Repeat** every week, every 2 weeks or every month, with an optional end date.
+- Pick a colour and add notes. Click an event to edit it, turn it into a card, or delete it.
+- **Drag** an event to another day or time. Dragging one day of a repeating event moves only that day;
+  **Delete this one** removes a single day and keeps the rest.
+- Events are saved in your Cairn data file, so backups include them.
+
 ### Month
 
 Every card and task due date, by day, coloured by board. Overdue items are red.
@@ -270,6 +304,7 @@ Every card and task due date, by day, coloured by board. Overdue items are red.
 
 - **Drag** an item to another day to change its date.
 - **Double-click** a day (or its `+`) to add a card due that day.
+- **Keyboard:** `T` today, `←` `→` previous and next, `D` `W` `M` `L` for Day, Week, Month and Timeline.
 
 ### Timeline
 
