@@ -241,6 +241,7 @@
       c.tz = c.tz && typeof c.tz === "object" ? c.tz : {}; c.importedAt = c.importedAt || Date.now();
     });
     data.tables = Array.isArray(data.tables) ? data.tables : [];  // Cairn Pack tables (pack.js)
+    data.events = (Array.isArray(data.events) ? data.events : []).filter(function (e) { return e && /^\d{4}-\d{2}-\d{2}$/.test(e.date || ""); });  // Trail events not tied to a card (planner.js)
     data.files = data.files && typeof data.files === "object" && !Array.isArray(data.files) ? data.files : {};
     data.spaces.forEach(function (s) {
       s.id = s.id || uid(); s.name = s.name || "Untitled space"; s.color = s.color || SPACE_COLORS[0];
@@ -843,6 +844,7 @@
       state.calendars.push(c);
     });
     data.tables.forEach(function (t) { t.id = uid(); state.tables.push(t); });
+    data.events.forEach(function (e) { e.id = uid(); state.events.push(e); });
     closePopover(); commit(); toast(n + " board(s)" + (hadDocs ? " and " + np + " page(s)" : "") + " imported.");
   }
 

@@ -281,6 +281,21 @@ A red line marks the current time.
 
 ![The date picker](docs/screenshots/trail-jump.png)
 
+### Events (no card needed)
+
+Not everything on a calendar is work to track. Add an **event** for meetings, deadlines you only
+need to see, payroll days or time off: double-click a day or time slot (or click `+`) and pick
+**Event** instead of **Card**.
+
+![Adding an event in Cairn Trail](docs/screenshots/trail-event.png)
+
+- Give it a time, or tick **All day** (with an **Until** date for things that span several days).
+- **Repeat** every week, every 2 weeks or every month, with an optional end date.
+- Pick a colour and add notes. Click an event to edit it, turn it into a card, or delete it.
+- **Drag** an event to another day or time. Dragging one day of a repeating event moves only that day;
+  **Delete this one** removes a single day and keeps the rest.
+- Events are saved in your Cairn data file, so backups include them.
+
 ### Month
 
 Every card and task due date, by day, coloured by board. Overdue items are red.

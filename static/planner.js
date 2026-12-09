@@ -341,6 +341,7 @@
     var dragItem = null;
     // time ("HH:MM") is given when a card is dropped on the hour grid of Day or Week view.
     function moveItemTo(it, dateStr, time) {
+      if (it.kind === "event") { moveLocal(it.local, dateStr, time, it.date); return; }
       if (it.kind === "task") time = "";
       if (it.date === dateStr && (!time || it.card.due.slice(11, 16) === time)) return;
       var before = it.kind === "task" ? { due: it.task.due } : { due: it.card.due, start: it.card.start };
@@ -353,6 +354,30 @@
       A.toast("Moved to " + shortDate(parseYmd(dateStr)) + (time ? ", " + fmtClock("T" + time) : "") + ".", function () {
         if (it.kind === "task") it.task.due = before.due; else { it.card.due = before.due; it.card.start = before.start; }
         A.commit();
+      });
+    }
+
+    // Moving one day of a repeating event moves only that day: it is taken out of the series and added on its own.
+    function moveLocal(e, dateStr, time, fromDate) {
+      if ((fromDate || e.date) === dateStr && (!time || e.time === time)) return;
+      if (e.repeat) {
+        var one = Object.assign({}, e, { id: A.uid(), date: fromDate, until: e.until ? ymd(addDays(parseYmd(fromDate), spanDays(e))) : "", repeat: "", repeatEnd: "", skip: [] });
+        e.skip = (e.skip || []).concat([fromDate]);
+        localEvents().push(one);
+        var series = e;
+        e = one;
+        var undoSplit = function () { series.skip = series.skip.filter(function (x) { return x !== fromDate; }); removeLocal(one); };
+      }
+      var before = Object.assign({}, e), shift = dayDiff(parseYmd(e.date), parseYmd(dateStr));
+      e.date = dateStr;
+      if (e.until) e.until = ymd(addDays(parseYmd(e.until), shift));
+      if (time) {
+        var len = e.time ? (e.end ? toMin(e.end) - toMin(e.time) : 60) : 60;
+        e.time = time; e.end = hhmm(Math.min(1439, toMin(time) + len)); e.until = "";
+      }
+      A.commit();
+      A.toast("Moved " + (undoSplit ? "this one " : "") + "to " + shortDate(parseYmd(dateStr)) + (time ? ", " + fmtClock("T" + time) : "") + ".", function () {
+        if (undoSplit) undoSplit(); else { Object.assign(e, before); A.commit(); }
       });
     }
 
@@ -379,7 +404,130 @@
         }
         out = out.concat(occCache[k]);
       });
+      return out.concat(localBetween(from, to));
+    }
+
+    // ------------------------------------------------------------ Cairn events (on the calendar, not tied to a card)
+    // Kept in the data file as state.events [{id, title, date, time ("" = all day), end, until (last day of an
+    // all-day event), notes, color, repeat ("", "weekly", "biweekly", "monthly"), repeatEnd, skip [dates]}].
+    // They show with Outlook events and can be dragged like cards.
+    var EV_COLORS = ["#0e7c74", "#3d7fc4", "#8b6bd1", "#d9822b", "#c4507e", "#3f9a5b"];
+    var LOCAL_CAL = { id: "cairn", name: "Cairn events", color: EV_COLORS[0], importedAt: 0, events: [] };
+    function localEvents() { return A.state.events || (A.state.events = []); }
+    function toMin(t) { return +t.slice(0, 2) * 60 + +t.slice(3, 5); }
+    var REPEATS = [["", "Does not repeat"], ["weekly", "Every week"], ["biweekly", "Every 2 weeks"], ["monthly", "Every month"]];
+    function spanDays(e) { return e.until && e.until > e.date ? dayDiff(parseYmd(e.date), parseYmd(e.until)) : 0; }
+    function localOcc(e, ds) {
+      ds = ds || e.date;
+      var d = parseYmd(ds), allDay = !e.time, start, end;
+      if (allDay) { start = d; end = addDays(d, spanDays(e) + 1); }
+      else {
+        start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, toMin(e.time));
+        end = e.end && e.end > e.time ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, toMin(e.end)) : new Date(start.getTime() + 3600000);
+      }
+      return { ev: { t: e.title, d: e.notes || "", u: "cairn-" + e.id, rr: e.repeat || "" }, cal: { id: "cairn", name: "Cairn", color: e.color || EV_COLORS[0] }, start: start, end: end, allDay: allDay, local: e, occDate: ds };
+    }
+    // The dates a repeating event falls on from a (inclusive) to b (exclusive).
+    function repeatDates(e, a, b) {
+      var d0 = parseYmd(e.date), out = [], endStr = e.repeatEnd || "9999", skip = e.skip || [], d, i;
+      if (e.repeat === "monthly") {
+        var m = Math.max(0, (a.getFullYear() - d0.getFullYear()) * 12 + a.getMonth() - d0.getMonth() - 1);
+        for (i = 0; i < 40; i++, m++) {
+          d = new Date(d0.getFullYear(), d0.getMonth() + m, d0.getDate());
+          if (d >= b) break;
+          if (d.getDate() === d0.getDate() && d >= a) out.push(d);   // months without that day are skipped
+        }
+      } else {
+        var step = e.repeat === "biweekly" ? 14 : 7, k = Math.max(0, Math.ceil(dayDiff(d0, a) / step));
+        for (i = 0; i < 400; i++, k++) { d = addDays(d0, k * step); if (d >= b) break; out.push(d); }
+      }
+      return out.map(ymd).filter(function (ds) { return ds <= endStr && skip.indexOf(ds) < 0; });
+    }
+    function localBetween(from, to) {
+      var out = [];
+      localEvents().forEach(function (e) {
+        var dates = e.repeat ? repeatDates(e, addDays(from, -spanDays(e)), to) : [e.date];
+        dates.forEach(function (ds) { var o = localOcc(e, ds); if (o.end > from && o.start < to) out.push(o); });
+      });
       return out;
+    }
+    // Add or edit one. ev is null for a new event on dateStr (at presetTime, or all day).
+    function eventForm(anchor, ev, dateStr, presetTime) {
+      var isNew = !ev, e = ev || { title: "", date: dateStr, time: presetTime || "", end: "", until: "", notes: "", color: calPrefs.evColor || EV_COLORS[0], repeat: "", repeatEnd: "", skip: [] };
+      var occDate = dateStr || e.date;
+      var repeatSel = h("select", null, REPEATS.map(function (r) { var o = h("option", { value: r[0] }, r[1]); if (r[0] === (e.repeat || "")) o.selected = true; return o; }));
+      var repeatEnd = h("input", { type: "date", class: "text-input", value: e.repeatEnd || "", title: "Leave empty to keep repeating" });
+      var title = h("input", { class: "text-input", placeholder: "Event title", maxlength: 500, value: e.title });
+      var dateIn = h("input", { type: "date", class: "text-input", value: e.date });
+      var allDay = h("input", { type: "checkbox", checked: !e.time });
+      var from = h("input", { type: "time", class: "text-input", value: e.time || "09:00" });
+      var to = h("input", { type: "time", class: "text-input", value: e.end || (e.time ? hhmm(Math.min(1439, toMin(e.time) + 60)) : "10:00") });
+      var until = h("input", { type: "date", class: "text-input", value: e.until || e.date });
+      var notes = h("textarea", { class: "text-input pl-ev-notes", rows: 2, placeholder: "Notes (optional)" }, e.notes || "");
+      var color = e.color || EV_COLORS[0];
+      var swatches = h("div", { class: "pl-ev-colors" });
+      function drawSwatches() {
+        swatches.innerHTML = "";
+        EV_COLORS.forEach(function (c) { swatches.appendChild(h("button", { class: "pl-ev-color" + (c === color ? " on" : ""), style: { background: c }, title: "Colour", onclick: function () { color = c; drawSwatches(); } })); });
+      }
+      drawSwatches();
+      var timeRow = h("div", { class: "row" }, from, h("span", { class: "muted" }, "to"), to);
+      var untilRow = h("div", { class: "row" }, h("span", { class: "muted small" }, "Until"), until);
+      var endRow = h("div", { class: "row" }, h("span", { class: "muted small" }, "Ends"), repeatEnd);
+      var dateLabel = h("label", { class: "field-label" }, "Date");
+      function sync() {
+        timeRow.style.display = allDay.checked ? "none" : ""; untilRow.style.display = allDay.checked ? "" : "none";
+        endRow.style.display = repeatSel.value ? "" : "none"; dateLabel.textContent = repeatSel.value ? "First date" : "Date";
+        var pop = body && body.closest(".popover");   // keep the whole box on screen as it grows
+        if (pop && pop.getBoundingClientRect().bottom > window.innerHeight - 8) pop.style.top = Math.max(8, window.innerHeight - pop.offsetHeight - 8) + "px";
+      }
+      allDay.addEventListener("change", sync); repeatSel.addEventListener("change", sync);
+      var save = h("button", { class: "btn-primary", onclick: submit }, isNew ? "Add event" : "Save");
+      title.addEventListener("keydown", function (k) { if (k.key === "Enter") submit(); });
+      function submit() {
+        var t = title.value.replace(/\s+/g, " ").trim();
+        if (!t || !/^\d{4}-\d{2}-\d{2}$/.test(dateIn.value)) { title.focus(); return; }
+        var before = isNew ? null : Object.assign({}, e);
+        e.title = t; e.date = dateIn.value; e.notes = notes.value.trim(); e.color = color;
+        if (allDay.checked) { e.time = ""; e.end = ""; e.until = until.value > e.date ? until.value : ""; }
+        else { e.time = from.value || "09:00"; e.end = to.value > e.time ? to.value : ""; e.until = ""; }
+        e.repeat = repeatSel.value; e.repeatEnd = e.repeat && repeatEnd.value >= e.date ? repeatEnd.value : ""; e.skip = e.repeat ? (e.skip || []) : [];
+        calPrefs.evColor = color; savePrefs("cairn-calendar", calPrefs);
+        if (isNew) { e.id = A.uid(); localEvents().push(e); }
+        A.closePopover(); A.commit();
+        if (isNew) A.toast("Added “" + t.slice(0, 60) + "”.", function () { removeLocal(e); });
+        else A.toast("Saved.", function () { Object.assign(e, before); A.commit(); });
+      }
+      var body = h("div", { class: "pl-evform" },
+        isNew ? addTabs("event", anchor, dateStr, presetTime) : null,
+        title,
+        dateLabel, h("div", { class: "row" }, dateIn, h("label", { class: "pl-check" }, allDay, "All day")),
+        timeRow, untilRow,
+        h("label", { class: "field-label" }, "Repeat"), repeatSel, endRow,
+        notes,
+        swatches,
+        h("div", { class: "actions" }, save,
+          isNew ? null : h("button", { class: "btn subtle", title: "Make a card from this event", onclick: function () { A.closePopover(); quickAdd(anchor, occDate, e.title, e.time); } }, icon("card"), "Card"),
+          !isNew && e.repeat ? h("button", { class: "btn subtle", title: "Take only " + shortDate(parseYmd(occDate)) + " off the calendar", onclick: function () { A.closePopover(); skipOne(e, occDate); } }, "Delete this one") : null,
+          isNew ? null : h("button", { class: "icon-btn pl-ev-del", title: e.repeat ? "Delete every repeat of this event" : "Delete this event", onclick: function () { A.closePopover(); removeLocal(e, true); } }, icon("trash"))));
+      sync();
+      A.openPopover(anchor, isNew ? "Add to " + shortDate(parseYmd(dateStr)) : "Event", body);
+      title.focus();
+    }
+    function skipOne(e, ds) {
+      e.skip = (e.skip || []).concat([ds]); A.commit();
+      A.toast("Deleted " + shortDate(parseYmd(ds)) + " only.", function () { e.skip = e.skip.filter(function (x) { return x !== ds; }); A.commit(); });
+    }
+    function removeLocal(e, undoable) {
+      var list = localEvents(), i = list.indexOf(e); if (i < 0) return;
+      list.splice(i, 1); A.commit();
+      if (undoable) A.toast("Deleted “" + e.title.slice(0, 60) + "”.", function () { list.splice(i, 0, e); A.commit(); });
+    }
+    // "Card | Event" switch at the top of the add box.
+    function addTabs(which, anchor, dateStr, time) {
+      return h("div", { class: "pl-seg pl-add-tabs" },
+        h("button", { class: which === "card" ? "on" : "", onclick: function () { if (which !== "card") quickAdd(anchor, dateStr, "", time); } }, "Card"),
+        h("button", { class: which === "event" ? "on" : "", title: "Something on the calendar that isn't a card, like a meeting or time off", onclick: function () { if (which !== "event") eventForm(anchor, null, dateStr, time); } }, "Event"));
     }
     function eventDays(o) {   // every day (YYYY-MM-DD, this computer's calendar) an event touches
       var out = [], d = new Date(o.start.getFullYear(), o.start.getMonth(), o.start.getDate());
@@ -402,16 +550,25 @@
     function anyChip(x, ds, where) { return x.kind === "event" ? eventChip(x.occ, ds) : chip(x, where); }
     function eventChip(o, ds) {
       var ev = o.ev, firstDay = ymd(o.start) === ds;
-      var el = h("div", { class: "pl-chip event" + (ev.b ? " " + ev.b : "") + (o.allDay ? " allday" : ""), tabindex: "0",
-        title: ev.t + "\n" + eventWhen(o) + (ev.l ? "\n" + ev.l : "") + "\n" + o.cal.name + " (Outlook)",
+      var el = h("div", { class: "pl-chip event" + (ev.b ? " " + ev.b : "") + (o.allDay ? " allday" : "") + (o.local ? " local" : ""), tabindex: "0",
+        title: ev.t + "\n" + eventWhen(o) + (ev.l ? "\n" + ev.l : "") + (o.local ? (ev.d ? "\n" + ev.d : "") + "\nDrag to another day or time to move it." : "\n" + o.cal.name + " (Outlook)"),
         style: { borderLeftColor: o.cal.color, background: o.allDay ? "color-mix(in srgb, " + o.cal.color + " 22%, var(--surface))" : "" },
         onclick: function (e) { e.stopPropagation(); eventPopover(el, o); },
         onkeydown: function (e) { if (e.key === "Enter") eventPopover(el, o); } },
         !o.allDay && firstDay ? h("span", { class: "pl-chip-time" }, fmtTime(o.start)) : null,
         h("span", { class: "pl-chip-text" }, ev.t));
+      if (o.local) {
+        el.draggable = true;
+        el.addEventListener("dragstart", function (e) {
+          dragItem = { kind: "event", local: o.local, date: o.occDate }; el.classList.add("dragging");
+          try { e.dataTransfer.setData("text/plain", ev.t); e.dataTransfer.effectAllowed = "move"; } catch (x) {}
+        });
+        el.addEventListener("dragend", function () { dragItem = null; el.classList.remove("dragging"); });
+      }
       return el;
     }
     function eventPopover(anchor, o) {
+      if (o.local) { eventForm(anchor, o.local, o.occDate); return; }
       var ev = o.ev, c = o.cal;
       var status = { tentative: "Tentative", free: "Shown as free", away: "Out of office" }[ev.b] || "";
       var body = h("div", { class: "pl-event" },
@@ -533,10 +690,10 @@
     function timelineEventRows(start, end) {
       var occ = eventsBetween(start, addDays(end, 1));
       var rows = [];
-      shownCalendars().forEach(function (c) {
+      shownCalendars().concat([LOCAL_CAL]).forEach(function (c) {
         var bySeries = {}, order = [];
         occ.forEach(function (o) {
-          if (o.cal !== c) return;
+          if (o.cal.id !== c.id) return;
           if (!calPrefs.tlMeetings && !o.allDay && o.end - o.start < 20 * 3600000) return;
           if (!bySeries[o.ev.u]) { bySeries[o.ev.u] = []; order.push(o.ev.u); }
           bySeries[o.ev.u].push(o);
@@ -550,7 +707,7 @@
       var l = Math.max(0, from), r = Math.min(SPAN - 1, to);
       var el = h("div", { class: "pl-bar event" + (from === to ? " point" : "") + (o.ev.b ? " " + o.ev.b : "") + (from < 0 ? " clip-l" : "") + (to >= SPAN ? " clip-r" : ""),
         style: { left: (l * DAY_W + 2) + "px", width: ((r - l + 1) * DAY_W - 4) + "px", background: o.cal.color },
-        title: o.ev.t + "\n" + eventWhen(o) + "\n" + o.cal.name + " (Outlook)",
+        title: o.ev.t + "\n" + eventWhen(o) + (o.local ? "" : "\n" + o.cal.name + " (Outlook)"),
         onclick: function () { eventPopover(el, o); } },
         h("span", { class: "pl-bar-text" }, o.allDay || from !== to ? o.ev.t : fmtTime(o.start).replace(" ", "").toLowerCase()));
       return el;
@@ -675,7 +832,7 @@
           list.length > MAXTOP ? h("button", { class: "pl-more-chip", onclick: function (e) {
             A.openPopover(e.currentTarget, shortDate(d), h("div", { class: "pl-pop-list" }, list.map(function (x) { return anyChip(x, ds); })));
           } }, "+" + (list.length - MAXTOP + 1) + " more") : null);
-        cell.addEventListener("dblclick", function (e) { if (e.target === cell) quickAdd(cell, ds); });
+        cell.addEventListener("dblclick", function (e) { if (!e.target.closest(".pl-chip, .pl-more-chip")) quickAdd(cell, ds); });
         cell.addEventListener("dragover", function (e) { if (!dragItem) return; e.preventDefault(); cell.classList.add("drop"); });
         cell.addEventListener("dragleave", function (e) { if (!cell.contains(e.relatedTarget)) cell.classList.remove("drop"); });
         cell.addEventListener("drop", function (e) { e.preventDefault(); cell.classList.remove("drop"); if (dragItem) { var it = dragItem; dragItem = null; A.closePopover(); moveItemTo(it, ds); } });
@@ -774,7 +931,8 @@
         calPrefs.addBoard = b.id; savePrefs("cairn-calendar", calPrefs);
         A.closePopover(); A.commit(); A.toast("Added to " + b.title + " › " + l.title + ".");
       }
-      A.openPopover(anchor, "Add card due " + shortDate(parseYmd(dateStr)), h("div", null,
+      A.openPopover(anchor, "Add to " + shortDate(parseYmd(dateStr)), h("div", null,
+        presetTitle ? null : addTabs("card", anchor, dateStr, presetTime),
         input,
         h("label", { class: "field-label" }, "Board"), boardSel,
         h("label", { class: "field-label" }, "List"), listSel,
@@ -842,7 +1000,7 @@
         });
       });
       calRows.forEach(function (r) {
-        names.appendChild(h("div", { class: "pl-tl-group cal", title: "Outlook calendar: show, hide or update it", onclick: function (e) { calendarsPopover(e.currentTarget); } },
+        names.appendChild(h("div", { class: "pl-tl-group cal", title: r.cal === LOCAL_CAL ? "Events added in Cairn" : "Outlook calendar: show, hide or update it", onclick: function (e) { if (r.cal !== LOCAL_CAL) calendarsPopover(e.currentTarget); } },
           h("span", { class: "pl-dot round", style: { background: r.cal.color } }), r.cal.name,
           h("span", { class: "pl-count" }, String(r.series.length))));
         lanes.appendChild(h("div", { class: "pl-tl-lane group" }));

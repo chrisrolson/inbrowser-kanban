@@ -1058,3 +1058,23 @@ button.pl-day-n:hover { background: var(--hover-strong); color: var(--text); }
 .rules .rule { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); line-height: 1.9; cursor: pointer; }
 .rules .rule select { max-width: 150px; width: auto; display: inline-block; padding: 2px 6px; }
 .rules .rule-days { width: 60px; display: inline-block; padding: 2px 6px; margin: 0; }
+
+/* Cairn Trail events (not tied to a card) */
+.pl-add-tabs { display: flex; margin-bottom: 8px; }
+.pl-add-tabs button { flex: 1; }
+.popover:has(.pl-evform) { width: 340px; max-height: calc(100vh - 16px); overflow-y: auto; }
+.pl-evform .row { margin-top: 6px; }
+.pl-evform .row .text-input { margin: 0; }
+.pl-evform .row .muted { flex: 0 0 auto; }
+.pl-evform .pl-check { padding: 0; white-space: nowrap; flex: 0 0 auto; }
+.pl-evform .pl-ev-notes { margin-top: 10px; }
+.pl-evform .pl-ev-colors { margin-top: 8px; }
+.pl-ev-notes { resize: vertical; min-height: 54px; font: inherit; }
+.pl-ev-colors { display: flex; gap: 6px; }
+.pl-ev-color { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; }
+.pl-ev-color.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-subtle); }
+.pl-evform .actions { display: flex; gap: 6px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.pl-evform .actions .btn { display: inline-flex; align-items: center; gap: 4px; }
+.pl-evform .actions .ico svg { width: 14px; height: 14px; display: block; }
+.pl-ev-del { margin-left: auto; }
+.pl-chip.event.local { cursor: grab; }
