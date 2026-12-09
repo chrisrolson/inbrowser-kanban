@@ -2,7 +2,7 @@
 
 # Cairn
 
-**Boards, docs, a calendar and a to-do dashboard that run entirely on your own computer.**
+**Boards, docs, a calendar, tables and a to-do dashboard that run entirely on your own computer.**
 
 No installs. No accounts. No internet. No licenses. Just Python 3 and a web browser.
 
@@ -38,6 +38,9 @@ Each part of the suite follows the trail theme:
 - **Camp:** where you are right now. Your own base camp, showing what needs you today.
 - **Trail:** the route ahead. Every date laid out on a calendar and timeline.
 - **Cache:** supplies stored somewhere safe. Your backups, ready when you need them.
+- **Pack:** what you carry. Simple tables for inventories, contacts and lists.
+- **Trailhead:** where every trip starts. A request form co-workers fill in that becomes cards.
+- **Ranger:** looks after the trail. Small board rules that tidy up on their own.
 
 ## The Cairn suite at a glance
 
@@ -47,6 +50,9 @@ Each part of the suite follows the trail theme:
 | 📝 | **[Cairn Log](#cairn-log--notes-and-documentation)** | A Markdown wiki for notes, procedures and meeting minutes | **Log** in the top bar |
 | ✅ | **[Cairn Camp](#cairn-camp--my-work)** | Everything due, overdue or assigned to you, across every board | **Camp** in the top bar |
 | 📅 | **[Cairn Trail](#cairn-trail--calendar-and-timeline)** | A month calendar and a timeline of every due date, with your Outlook meetings alongside | **Trail** in the top bar |
+| 🎒 | **[Cairn Pack](#cairn-pack--tables)** | Light tables for inventories, contacts and lists, that open in Excel | **Pack** in the top bar |
+| 🪧 | **[Cairn Trailhead](#cairn-trailhead--request-form)** | A request form for co-workers that turns into cards | Board `...` menu |
+| 🧭 | **[Cairn Ranger](#cairn-ranger--board-rules)** | Board rules: move finished cards, tick due dates, archive old done cards | Board `...` menu |
 | 🛡️ | **[Cairn Cache](#cairn-cache--backup-and-restore)** | Backups, restores and moving to a new laptop | Shield button, top right |
 
 ---
@@ -70,13 +76,12 @@ python server.py
 
 ### Mac
 
-Open Terminal in the Cairn folder and run:
+1. Double-click **`Start Cairn.command`**. A Terminal window opens and your browser opens Cairn.
+2. Keep the Terminal window open while you work. Close it (or press `Ctrl+C`) when you are done.
 
-```
-python3 server.py
-```
-
-Your browser opens Cairn at http://127.0.0.1:8765. Press `Ctrl+C` in Terminal to stop it.
+**The first time**, macOS may say it can't verify the file. Right-click **`Start Cairn.command`**,
+choose **Open**, then **Open** again. If it says you don't have permission, open Terminal in the Cairn
+folder and run `chmod +x "Start Cairn.command"` once, or just run `python3 server.py`.
 
 ### Options
 
@@ -95,6 +100,17 @@ Your browser opens Cairn at http://127.0.0.1:8765. Press `Ctrl+C` in Terminal to
 Your home page shows every board, with starred boards at the top. Click one to open it.
 
 ![Boards home page](docs/screenshots/stack-home.png)
+
+### Board templates
+
+Set up a board once for work that repeats, like a monthly report or a new-hire checklist, then start
+new boards from it.
+
+- **Save as template** (board `...` menu) copies the board as a template, without comments, dates or ticks.
+  Templates sit in their own row on the home page and stay out of Camp and Trail.
+- **Create new board** offers your templates under **Start from**, or click **Use template** on the template itself.
+- **Share this template (file)** saves it as a small file. Your co-worker adds it with
+  **Import boards or templates from JSON**.
 
 ### Boards, lists and cards
 
@@ -122,6 +138,37 @@ Click any card to open it.
   *duplicates*. A card blocked by unfinished work shows a red **Blocked** badge.
 - **Log page** links the card to a documentation page in Cairn Log.
 - **Comments**, a colour **cover**, and **move**, **copy** and **archive**.
+
+### Cairn Ranger · board rules
+
+Small rules that keep a board tidy without you thinking about it. Open them from the board `...` menu >
+**Rules**. Once a board has rules, a **Rules** button shows in its header.
+
+![Cairn Ranger rules on a board](docs/screenshots/stack-rules.png)
+
+- **When every task on a card is ticked, move it to** a list you choose (usually Done).
+- **When a card reaches a done list, mark its due date complete.**
+- **Archive cards that have been in a done list for** 7 days (or any number you like). Archived cards
+  can be brought back from **Archive**.
+
+A done list is any list with *Done*, *Complete*, *Closed* or *Finished* in its name. Rules run after
+every change and once an hour while Cairn is open. Rules are saved with the board, so a template's
+rules come along to every board made from it.
+
+### Cairn Trailhead · request form
+
+Let co-workers ask for things without a new app or an account. Board `...` menu > **Request form**.
+
+| Your side | Their side |
+|---|---|
+| ![The Trailhead request form settings](docs/screenshots/trailhead.png) | ![The request form a co-worker fills in](docs/screenshots/trailhead-form.png) |
+
+1. Pick the list new requests go to, type the email address they should come to, and click
+   **Download the form**. You get one small `.html` file. Put it on a shared drive or send it around.
+2. A co-worker opens it in their browser, fills it in and clicks **Email request**, which opens a
+   ready-to-send email in Outlook. **Copy request** copies the same text for a Teams chat.
+3. Paste one or more of those emails into **Add requests you received**. Each becomes a card with
+   the details, who asked, the needed-by date as the due date, and your *Urgent* label when they marked it urgent.
 
 ### Make it yours: picture backgrounds and dark mode
 
@@ -155,6 +202,22 @@ saved right alongside your boards. Click **Log** in the top bar, or the **Log** 
 - **Trash** keeps deleted pages until you empty it.
 
 ![A Log page with linked cards and a table of contents](docs/screenshots/log-page.png)
+
+### Templates and meeting notes to cards
+
+**From template** (on a space's overview, or in the sidebar) starts a page from a template.
+A built-in **Meeting notes** template is always there. To make your own, open any page and choose
+`...` > **Use as a template**. `{date}` in a template becomes today's date. Template pages travel with
+**Share** like any other page, so a co-worker gets them as templates too.
+
+![Creating a page from a template](docs/screenshots/log-templates.png)
+
+Every open action item on a page (a `- [ ] ` line) can become a card. Click **Make cards**, pick the
+board and list, and each item becomes a card linked back to the page. Add `@2026-01-31` to an item
+for a due date and `@me` to assign it to yourself in Cairn Camp. Items already turned into cards are
+not offered again.
+
+![Turning meeting action items into cards](docs/screenshots/log-meeting-cards.png)
 
 ### Writing
 
@@ -240,6 +303,27 @@ Outlook saves (`.ics`); nothing connects to your mailbox, so there is nothing fo
 
 ---
 
+## Cairn Pack · tables
+
+Not everything is a card. Pack is for lists you keep in rows: equipment, keys and badges, contacts,
+licenses. Click **Pack** in the top bar.
+
+![A Cairn Pack inventory table](docs/screenshots/pack.png)
+
+- **Create table** starts blank, from a ready-made **Inventory** or **Contacts** layout, or from a
+  **CSV file** saved from Excel.
+- **Type straight into the cells.** Enter moves down a row and adds a new one at the bottom.
+  Changes save on their own.
+- **Columns** can be text, number, date or checkbox. Click a column heading to rename it, change
+  its type, sort by it, move it or delete it. **+** adds a column.
+- **Search** filters the rows. The `...` menu downloads the table as **CSV for Excel**, or adds rows from a CSV file.
+
+| Dark mode |
+|---|
+| ![Cairn Pack in dark mode](docs/screenshots/pack-dark.png) |
+
+---
+
 ## Sharing docs with co-workers
 
 Each person runs their own copy of Cairn, so sharing works by passing a file. Click **Share** on any
@@ -268,8 +352,8 @@ Click the **shield button** at the top right.
 
 ![Cairn Cache backup and restore](docs/screenshots/cache.png)
 
-- **Download backup** saves one file with everything: boards, cards, Log pages and their history,
-  pictures and settings.
+- **Download backup** saves one file with everything: boards and templates, cards, Log pages and their
+  history, Pack tables, pictures and settings.
 - **Restore** opens a backup file and shows what is in it first. Then you choose to **replace
   everything** or **add** its boards and docs to what you have. Before a replace, Cairn keeps a copy
   of your current data, so a restore can be undone.
@@ -318,11 +402,12 @@ Upgrading from the old InBrowser Kanban? On first start Cairn renames `kanban_da
 | File | Purpose |
 |---|---|
 | `Start Cairn.bat` | Windows launcher |
+| `Start Cairn.command` | Mac launcher |
 | `server.py` | The small local web server (Python standard library only) |
 | `static/` | The app itself: plain HTML, CSS and JavaScript, no outside libraries |
 | `cairn_data.json` | Your data (created on first run, not in this repository) |
 | `backups/` | Automatic hourly copies (created on first run) |
 
-Cairn Camp, Trail and Cache live in their own small files (`planner.js`, `ics.js`, `backup.js`) that only load
-the first time you open them, and they read the same data as the boards, so they add nothing to
+Cairn Camp, Trail, Cache, Pack and Trailhead live in their own small files (`planner.js`, `ics.js`,
+`backup.js`, `pack.js`, `trailhead.js`) that only load the first time you open them, and they read the same data as the boards, so they add nothing to
 memory or storage until you use them.
