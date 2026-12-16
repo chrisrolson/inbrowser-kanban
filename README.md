@@ -193,6 +193,9 @@ saved right alongside your boards. Click **Log** in the top bar, or the **Log** 
 
 ![Cairn Log home](docs/screenshots/log-home.png)
 
+> **Cairn Log Lite.** Want the wiki on its own for a whole team, without boards? The [`log-lite`](log-lite/) folder is a standalone
+> version with a shared team folder, so several people can edit the same pages at once. See its [README](log-lite/README.md).
+
 - **Spaces** group pages, for example one per team or project.
 - **Pages inside pages.** The tree on the left shows them. Drag a page onto another to nest it,
   or onto an edge to reorder.

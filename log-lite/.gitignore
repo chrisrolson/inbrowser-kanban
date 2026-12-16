@@ -1,0 +1,6 @@
+cairn_log_data.json
+cairn_log_data.json.*
+cairn_log_settings.json
+cairn_log_settings.json.tmp
+backups/
+__pycache__/
